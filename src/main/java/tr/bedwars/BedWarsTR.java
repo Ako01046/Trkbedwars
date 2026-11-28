@@ -24,6 +24,11 @@ public class BedWarsTR extends JavaPlugin implements CommandExecutor, TabComplet
     private final Map<String, Arena> arenalar = new HashMap<>();
     private final Map<UUID, String> seciliEfekt = new HashMap<>();
 
+    private static final List<String> TUM_RENKLER = Arrays.asList(
+            "kirmizi", "mavi", "yesil", "sari", "turuncu", "mor",
+            "pembe", "turkuaz", "beyaz", "siyah", "gri", "kahverengi"
+    );
+
     @Override
     public void onEnable() {
         saveDefaultConfig();
@@ -99,7 +104,7 @@ public class BedWarsTR extends JavaPlugin implements CommandExecutor, TabComplet
         if (!cmd.getName().equalsIgnoreCase("bw")) return null;
 
         List<String> oneriler = new ArrayList<>();
-        boolean admin = p.hasPermission("bedwars.admin");
+        boolean admin = p.isOp() || p.hasPermission("bedwars.admin");
 
         if (args.length == 1) {
             List<String> komutlar = new ArrayList<>(Arrays.asList("katil", "ayril", "efekt"));
@@ -111,10 +116,16 @@ public class BedWarsTR extends JavaPlugin implements CommandExecutor, TabComplet
             }
         } else if (args.length == 2) {
             String alt = args[0].toLowerCase();
-            if (alt.equals("katil") || (admin && Arrays.asList("lobi", "takim", "jenerator").contains(alt))) {
-                for (String arenaAdi : arenalar.keySet()) {
-                    if (arenaAdi.toLowerCase().startsWith(args[1].toLowerCase())) {
-                        oneriler.add(arenaAdi);
+            if (alt.equals("olustur") && admin) {
+                oneriler.add("arena1");
+            } else if (alt.equals("katil") || (admin && Arrays.asList("lobi", "takim", "jenerator").contains(alt))) {
+                if (arenalar.isEmpty()) {
+                    oneriler.add("arena1");
+                } else {
+                    for (String arenaAdi : arenalar.keySet()) {
+                        if (arenaAdi.toLowerCase().startsWith(args[1].toLowerCase())) {
+                            oneriler.add(arenaAdi);
+                        }
                     }
                 }
             }
@@ -122,11 +133,10 @@ public class BedWarsTR extends JavaPlugin implements CommandExecutor, TabComplet
             String alt = args[0].toLowerCase();
             if (alt.equals("takim")) {
                 Arena a = arenalar.get(args[1].toLowerCase());
-                if (a != null) {
-                    for (String takimAdi : a.takimlar.keySet()) {
-                        if (takimAdi.toLowerCase().startsWith(args[2].toLowerCase())) {
-                            oneriler.add(takimAdi);
-                        }
+                Collection<String> takimListesi = (a != null) ? a.takimlar.keySet() : TUM_RENKLER;
+                for (String takimAdi : takimListesi) {
+                    if (takimAdi.toLowerCase().startsWith(args[2].toLowerCase())) {
+                        oneriler.add(takimAdi);
                     }
                 }
             } else if (alt.equals("jenerator")) {
@@ -377,6 +387,14 @@ public class BedWarsTR extends JavaPlugin implements CommandExecutor, TabComplet
             takimlar.put("mavi", new Takim("Mavi", Color.BLUE, Material.BLUE_WOOL));
             takimlar.put("yesil", new Takim("Yesil", Color.GREEN, Material.LIME_WOOL));
             takimlar.put("sari", new Takim("Sari", Color.YELLOW, Material.YELLOW_WOOL));
+            takimlar.put("turuncu", new Takim("Turuncu", Color.ORANGE, Material.ORANGE_WOOL));
+            takimlar.put("mor", new Takim("Mor", Color.PURPLE, Material.PURPLE_WOOL));
+            takimlar.put("pembe", new Takim("Pembe", Color.FUCHSIA, Material.PINK_WOOL));
+            takimlar.put("turkuaz", new Takim("Turkuaz", Color.AQUA, Material.CYAN_WOOL));
+            takimlar.put("beyaz", new Takim("Beyaz", Color.WHITE, Material.WHITE_WOOL));
+            takimlar.put("siyah", new Takim("Siyah", Color.BLACK, Material.BLACK_WOOL));
+            takimlar.put("gri", new Takim("Gri", Color.GRAY, Material.GRAY_WOOL));
+            takimlar.put("kahverengi", new Takim("Kahverengi", Color.fromRGB(139, 69, 19), Material.BROWN_WOOL));
         }
 
         public void oyuncuKatil(Player p) {
