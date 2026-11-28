@@ -4,6 +4,7 @@ import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.type.Bed;
 import org.bukkit.command.*;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.*;
 import org.bukkit.event.*;
@@ -92,7 +93,7 @@ public class BedWarsTR extends JavaPlugin implements CommandExecutor, TabComplet
     }
 
     @Override
-    public List<String> onTabComplete(CommandSender sender, Command cmd, String alias, String[] args) {
+    public List<String> onTabComplete(CommandSender sender, Command cmd, String alias, String... args) {
         if (!(sender instanceof Player p)) return Collections.emptyList();
         if (cmd.getName().equalsIgnoreCase("market")) return Collections.emptyList();
         if (!cmd.getName().equalsIgnoreCase("bw")) return null;
@@ -166,9 +167,11 @@ public class BedWarsTR extends JavaPlugin implements CommandExecutor, TabComplet
     private ItemStack urun(Material mat, int m, String ad, String lore) {
         ItemStack i = new ItemStack(mat, m);
         ItemMeta meta = i.getItemMeta();
-        meta.setDisplayName(ad);
-        meta.setLore(List.of(lore));
-        i.setItemMeta(meta);
+        if (meta != null) {
+            meta.setDisplayName(ad);
+            meta.setLore(List.of(lore));
+            i.setItemMeta(meta);
+        }
         return i;
     }
 
@@ -211,3 +214,289 @@ public class BedWarsTR extends JavaPlugin implements CommandExecutor, TabComplet
     @EventHandler
     public void onVillager(PlayerInteractEntityEvent e) {
         if (e.getRightClicked() instanceof Villager v && v.getCustomName() != null && v.getCustomName().contains("MARKETI")) {
+            e.setCancelled(true);
+            if (getOyuncuArenasi(e.getPlayer()) != null) marketAc(e.getPlayer());
+        }
+    }
+
+    @EventHandler
+    public void onBlockBreak(BlockBreakEvent e) {
+        Player p = e.getPlayer();
+        Arena a = getOyuncuArenasi(p);
+        if (a == null) return;
+        Block b = e.getBlock();
+        if (b.getBlockData() instanceof Bed) {
+            e.setDropItems(false);
+            for (Takim t : a.takimlar.values()) {
+                if (t.yatak != null && t.yatak.getWorld().equals(b.getWorld()) && t.yatak.distance(b.getLocation()) <= 2.0) {
+                    if (t.oyuncular.contains(p.getUniqueId())) {
+                        e.setCancelled(true);
+                        p.sendMessage("§cKendi yatagini kiramazsin!");
+                        return;
+                    }
+                    if (t.yatakVar) {
+                        t.yatakVar = false;
+                        a.mesajGonder("§c§lYATAK KIRILDI! §e" + t.ad + " §7takiminin yatagi §b" + p.getName() + " §7tarafindan kirildi!");
+                        for (UUID u : t.oyuncular) {
+                            Player tp = Bukkit.getPlayer(u);
+                            if (tp != null) tp.sendTitle("§cYATAK KIRILDI!", "§7Artik yeniden dogamayacaksin!", 10, 40, 10);
+                        }
+                    }
+                    return;
+                }
+            }
+        } else if (!a.koyulanBloklar.contains(b.getLocation())) {
+            e.setCancelled(true);
+            p.sendMessage("§cSadece oyuncularin koydugu bloklari kirabilirsin!");
+        }
+    }
+
+    @EventHandler
+    public void onBlockPlace(BlockPlaceEvent e) {
+        Arena a = getOyuncuArenasi(e.getPlayer());
+        if (a != null) {
+            if (!a.basladi) {
+                e.setCancelled(true);
+            } else {
+                a.koyulanBloklar.add(e.getBlock().getLocation());
+            }
+        }
+    }
+
+    @EventHandler
+    public void onDeath(PlayerDeathEvent e) {
+        Player p = e.getEntity();
+        Arena a = getOyuncuArenasi(p);
+        if (a == null || !a.basladi) return;
+        e.getDrops().clear();
+        Takim t = a.getOyuncuTakimi(p);
+        Player katil = p.getKiller();
+
+        if (t != null && !t.yatakVar) {
+            if (katil != null) efektOynat(katil, p.getLocation());
+            a.mesajGonder("§e" + p.getName() + " §celendi! (FINAL KILL)");
+            a.oyuncuAyril(p);
+            a.kazananKontrol();
+        } else if (t != null && t.dogus != null) {
+            Bukkit.getScheduler().runTaskLater(this, () -> {
+                p.spigot().respawn();
+                p.teleport(t.dogus);
+                t.zirhVer(p);
+            }, 2L);
+        }
+    }
+
+    private void efektOynat(Player katil, Location loc) {
+        String ef = seciliEfekt.getOrDefault(katil.getUniqueId(), "simsek");
+        if (ef.equals("simsek")) loc.getWorld().strikeLightningEffect(loc);
+        else if (ef.equals("kan")) loc.getWorld().spawnParticle(Particle.BLOCK, loc.add(0, 1, 0), 30, 0.3, 0.5, 0.3, Material.REDSTONE_BLOCK.createBlockData());
+        else if (ef.equals("totem")) loc.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, loc.add(0, 1, 0), 40, 0.5, 0.5, 0.5, 0.2);
+    }
+
+    private Arena getOyuncuArenasi(Player p) {
+        for (Arena a : arenalar.values()) {
+            if (a.oyuncular.contains(p.getUniqueId())) return a;
+        }
+        return null;
+    }
+
+    private void jeneratorDongusu() {
+        new BukkitRunnable() {
+            int sayac = 0;
+            @Override
+            public void run() {
+                sayac++;
+                for (Arena a : arenalar.values()) {
+                    if (!a.basladi) continue;
+                    for (Jenerator j : a.jeneratorler) {
+                        if (j.konum == null || j.konum.getWorld() == null) continue;
+                        if (j.tur.equals("demir") && sayac % 2 == 0) j.konum.getWorld().dropItemNaturally(j.konum, new ItemStack(Material.IRON_INGOT));
+                        else if (j.tur.equals("altin") && sayac % 6 == 0) j.konum.getWorld().dropItemNaturally(j.konum, new ItemStack(Material.GOLD_INGOT));
+                        else if (j.tur.equals("elmas") && sayac % 25 == 0) j.konum.getWorld().dropItemNaturally(j.konum, new ItemStack(Material.DIAMOND));
+                        else if (j.tur.equals("zumrut") && sayac % 45 == 0) j.konum.getWorld().dropItemNaturally(j.konum, new ItemStack(Material.EMERALD));
+                    }
+                }
+            }
+        }.runTaskTimer(this, 20L, 20L);
+    }
+    private void arenalariKaydet() {
+        FileConfiguration cfg = getConfig();
+        cfg.set("arenalar", null);
+        for (Arena a : arenalar.values()) {
+            String yol = "arenalar." + a.ad;
+            if (a.beklemeLobisi != null) cfg.set(yol + ".lobi", a.beklemeLobisi);
+            for (Takim t : a.takimlar.values()) {
+                if (t.dogus != null) cfg.set(yol + ".takimlar." + t.ad.toLowerCase() + ".dogus", t.dogus);
+                if (t.yatak != null) cfg.set(yol + ".takimlar." + t.ad.toLowerCase() + ".yatak", t.yatak);
+            }
+            for (int i = 0; i < a.jeneratorler.size(); i++) {
+                Jenerator j = a.jeneratorler.get(i);
+                cfg.set(yol + ".jeneratorler." + i + ".tur", j.tur);
+                cfg.set(yol + ".jeneratorler." + i + ".konum", j.konum);
+            }
+        }
+        saveConfig();
+    }
+
+    private void arenalariYukle() {
+        FileConfiguration cfg = getConfig();
+        ConfigurationSection sec = cfg.getConfigurationSection("arenalar");
+        if (sec == null) return;
+        for (String ad : sec.getKeys(false)) {
+            Arena a = new Arena(ad);
+            String yol = "arenalar." + ad;
+            a.beklemeLobisi = cfg.getLocation(yol + ".lobi");
+            for (Takim t : a.takimlar.values()) {
+                t.dogus = cfg.getLocation(yol + ".takimlar." + t.ad.toLowerCase() + ".dogus");
+                t.yatak = cfg.getLocation(yol + ".takimlar." + t.ad.toLowerCase() + ".yatak");
+            }
+            ConfigurationSection jenSec = cfg.getConfigurationSection(yol + ".jeneratorler");
+            if (jenSec != null) {
+                for (String k : jenSec.getKeys(false)) {
+                    String tur = cfg.getString(yol + ".jeneratorler." + k + ".tur", "demir");
+                    Location konum = cfg.getLocation(yol + ".jeneratorler." + k + ".konum");
+                    if (konum != null) a.jeneratorler.add(new Jenerator(tur, konum));
+                }
+            }
+            arenalar.put(ad.toLowerCase(), a);
+        }
+    }
+
+    public static class Arena {
+        String ad;
+        Location beklemeLobisi;
+        boolean basladi = false;
+        List<UUID> oyuncular = new ArrayList<>();
+        Map<String, Takim> takimlar = new LinkedHashMap<>();
+        List<Jenerator> jeneratorler = new ArrayList<>();
+        Set<Location> koyulanBloklar = new HashSet<>();
+
+        public Arena(String ad) {
+            this.ad = ad;
+            takimlar.put("kirmizi", new Takim("Kirmizi", Color.RED, Material.RED_WOOL));
+            takimlar.put("mavi", new Takim("Mavi", Color.BLUE, Material.BLUE_WOOL));
+            takimlar.put("yesil", new Takim("Yesil", Color.GREEN, Material.LIME_WOOL));
+            takimlar.put("sari", new Takim("Sari", Color.YELLOW, Material.YELLOW_WOOL));
+        }
+
+        public void oyuncuKatil(Player p) {
+            if (basladi || oyuncular.contains(p.getUniqueId())) return;
+            oyuncular.add(p.getUniqueId());
+            if (beklemeLobisi != null) p.teleport(beklemeLobisi);
+            p.getInventory().clear();
+            mesajGonder("§a" + p.getName() + " §7oyuna katildi! (" + oyuncular.size() + ")");
+        }
+
+        public void oyuncuAyril(Player p) {
+            oyuncular.remove(p.getUniqueId());
+            for (Takim t : takimlar.values()) t.oyuncular.remove(p.getUniqueId());
+            p.getInventory().clear();
+            p.setGameMode(GameMode.SURVIVAL);
+        }
+
+        public void oyunuBaslat() {
+            if (basladi) return;
+            basladi = true;
+            List<Takim> aktifTakimlar = new ArrayList<>();
+            for (Takim t : takimlar.values()) {
+                if (t.dogus != null) {
+                    t.yatakVar = true;
+                    aktifTakimlar.add(t);
+                }
+            }
+            if (aktifTakimlar.isEmpty()) return;
+            int idx = 0;
+            for (UUID u : oyuncular) {
+                Player p = Bukkit.getPlayer(u);
+                if (p == null) continue;
+                Takim t = aktifTakimlar.get(idx % aktifTakimlar.size());
+                t.oyuncular.add(u);
+                p.teleport(t.dogus);
+                t.zirhVer(p);
+                idx++;
+            }
+            mesajGonder("§a§lOYUN BASLADI!");
+        }
+
+        public Takim getOyuncuTakimi(Player p) {
+            for (Takim t : takimlar.values()) {
+                if (t.oyuncular.contains(p.getUniqueId())) return t;
+            }
+            return null;
+        }
+
+        public void mesajGonder(String msg) {
+            for (UUID u : oyuncular) {
+                Player p = Bukkit.getPlayer(u);
+                if (p != null) p.sendMessage(msg);
+            }
+        }
+
+        public void kazananKontrol() {
+            List<Takim> kalan = new ArrayList<>();
+            for (Takim t : takimlar.values()) {
+                if (!t.oyuncular.isEmpty()) kalan.add(t);
+            }
+            if (kalan.size() <= 1) {
+                if (kalan.size() == 1) mesajGonder("§6§lKAZANAN TAKIM: " + kalan.get(0).ad.toUpperCase());
+                haritayiSifirla();
+            }
+        }
+
+        public void haritayiSifirla() {
+            basladi = false;
+            for (Location loc : koyulanBloklar) loc.getBlock().setType(Material.AIR);
+            koyulanBloklar.clear();
+            for (UUID u : new ArrayList<>(oyuncular)) {
+                Player p = Bukkit.getPlayer(u);
+                if (p != null) oyuncuAyril(p);
+            }
+            oyuncular.clear();
+        }
+    }
+
+    public static class Takim {
+        String ad;
+        Color renk;
+        Material yun;
+        Location dogus;
+        Location yatak;
+        boolean yatakVar = true;
+        List<UUID> oyuncular = new ArrayList<>();
+
+        public Takim(String ad, Color renk, Material yun) {
+            this.ad = ad;
+            this.renk = renk;
+            this.yun = yun;
+        }
+
+        public void zirhVer(Player p) {
+            p.getInventory().clear();
+            p.getInventory().setHelmet(renkliZirh(Material.LEATHER_HELMET));
+            p.getInventory().setChestplate(renkliZirh(Material.LEATHER_CHESTPLATE));
+            p.getInventory().setLeggings(renkliZirh(Material.LEATHER_LEGGINGS));
+            p.getInventory().setBoots(renkliZirh(Material.LEATHER_BOOTS));
+            p.getInventory().addItem(new ItemStack(Material.WOODEN_SWORD));
+        }
+
+        private ItemStack renkliZirh(Material mat) {
+            ItemStack item = new ItemStack(mat);
+            LeatherArmorMeta meta = (LeatherArmorMeta) item.getItemMeta();
+            if (meta != null) {
+                meta.setColor(renk);
+                item.setItemMeta(meta);
+            }
+            return item;
+        }
+    }
+
+    public static class Jenerator {
+        String tur;
+        Location konum;
+
+        public Jenerator(String tur, Location konum) {
+            this.tur = tur;
+            this.konum = konum;
+        }
+    }
+}
