@@ -337,13 +337,22 @@ public class BedWarsTR extends JavaPlugin implements CommandExecutor, Listener {
         List<UUID> oyuncular = new ArrayList<>(); Map<String, Takim> takimlar = new LinkedHashMap<>();
         List<Jenerator> jeneratorler = new ArrayList<>(); Set<Location> koyulanBloklar = new HashSet<>();
 
-        Arena(String ad) {
-            this.ad = ad;
-            takimlar.put("kirmizi", new Takim("Kirmizi", ChatColor.RED, Material.RED_WOOL, Color.RED));
-            takimlar.put("mavi", new Takim("Mavi", ChatColor.BLUE, Material.BLUE_WOOL, Color.BLUE));
-            takimlar.put("yesil", new Takim("Yesil", ChatColor.GREEN, Material.GREEN_WOOL, Color.GREEN));
-            takimlar.put("sari", new Takim("Sari", ChatColor.YELLOW, Material.YELLOW_WOOL, Color.YELLOW));
-        }
+             Arena(String ad) {
+         this.ad = ad;
+         takimlar.put("kirmizi", new Takim("Kirmizi", ChatColor.RED, Material.RED_WOOL, Color.RED));
+         takimlar.put("mavi", new Takim("Mavi", ChatColor.BLUE, Material.BLUE_WOOL, Color.BLUE));
+         takimlar.put("yesil", new Takim("Yesil", ChatColor.GREEN, Material.GREEN_WOOL, Color.GREEN));
+         takimlar.put("sari", new Takim("Sari", ChatColor.YELLOW, Material.YELLOW_WOOL, Color.YELLOW));
+         takimlar.put("beyaz", new Takim("Beyaz", ChatColor.WHITE, Material.WHITE_WOOL, Color.WHITE));
+         takimlar.put("gri", new Takim("Gri", ChatColor.GRAY, Material.GRAY_WOOL, Color.GRAY));
+         takimlar.put("pembe", new Takim("Pembe", ChatColor.LIGHT_PURPLE, Material.PINK_WOOL, Color.FUCHSIA));
+         takimlar.put("turkuaz", new Takim("Turkuaz", ChatColor.AQUA, Material.CYAN_WOOL, Color.AQUA));
+         takimlar.put("turuncu", new Takim("Turuncu", ChatColor.GOLD, Material.ORANGE_WOOL, Color.ORANGE));
+         takimlar.put("mor", new Takim("Mor", ChatColor.DARK_PURPLE, Material.PURPLE_WOOL, Color.PURPLE));
+         takimlar.put("siyah", new Takim("Siyah", ChatColor.DARK_GRAY, Material.BLACK_WOOL, Color.BLACK));
+         takimlar.put("acikmavi", new Takim("Acik Mavi", ChatColor.AQUA, Material.LIGHT_BLUE_WOOL, Color.TEAL));
+     }
+
 
         void oyuncuKatil(Player p) {
             if (oynaniyor || beklemeLobisi == null) { p.sendMessage("§cArena uygun degil!"); return; }
