@@ -17,6 +17,80 @@ jobs:
           distribution: 'temurin'
       - name: JAR Olustur
         run: |
+          python3 -c '
+          import base64
+          code = """package tr.bedwars;
+          import org.bukkit.*; import org.bukkit.block.*; import org.bukkit.block.data.type.Bed;
+          import org.bukkit.command.*; import org.bukkit.configuration.*; import org.bukkit.configuration.file.*;
+          import org.bukkit.enchantments.Enchantment; import org.bukkit.entity.*; import org.bukkit.event.*;
+          import org.bukkit.event.block.*; import org.bukkit.event.entity.*; import org.bukkit.event.inventory.InventoryClickEvent;
+          import org.bukkit.event.player.*; import org.bukkit.inventory.*; import org.bukkit.inventory.meta.*;
+          import org.bukkit.plugin.java.JavaPlugin; import org.bukkit.potion.*; import org.bukkit.scheduler.BukkitRunnable;
+          import org.bukkit.scoreboard.*; import java.io.*; import java.util.*;
+
+          public class BedWarsTR extends JavaPlugin implements CommandExecutor, TabCompleter, Listener {
+              private final Map<String, Arena> arenalar = new HashMap<>();
+              private final Map<UUID, String> seciliEfekt = new HashMap<>();
+              private FileConfiguration shopCfg, devCfg; private File shopFile, devFile;
+
+              @Override public void onEnable() {
+                  saveDefaultConfig(); dosyalariYukle();
+                  PluginCommand bwCmd = getCommand("bw"); bwCmd.setExecutor(this); bwCmd.setTabCompleter(this);
+                  getCommand("market").setExecutor(this); Bukkit.getPluginManager().registerEvents(this, this);
+                  arenalariYukle(); jeneratorVeTabloDongusu();
+              }
+              @Override public void onDisable() { arenalariKaydet(); for (Arena a : arenalar.values()) a.haritayiSifirla(); }
+
+              private void esyaEkle(String id, int slot, String malz, int mik, String isim, String para, int fiyat) {
+                  String p = "urunler." + id;
+                  shopCfg.set(p + ".slot", slot); shopCfg.set(p + ".malzeme", malz); shopCfg.set(p + ".miktar", mik);
+                  shopCfg.set(p + ".isim", isim); shopCfg.set(p + ".para", para); shopCfg.set(p + ".fiyat", fiyat);
+              }
+              private void dosyalariYukle() {
+                  shopFile = new File(getDataFolder(), "shop.yml");
+                  if (!shopFile.exists()) {
+                      shopCfg = new YamlConfiguration();
+                      esyaEkle("yun", 10, "TEAM_WOOL", 16, "§fTakim Yunu", "IRON_INGOT", 4);
+                      esyaEkle("kil", 11, "TERRACOTTA", 16, "§6Sert Kil", "IRON_INGOT", 12);
+                      esyaEkle("cam", 12, "GLASS", 4, "§bCam", "IRON_INGOT", 12);
+                      esyaEkle("endtasi", 13, "END_STONE", 12, "§eEnd Tasi", "IRON_INGOT", 24);
+                      esyaEkle("tahta", 14, "OAK_PLANKS", 16, "§6Mese Tahtasi", "GOLD_INGOT", 4);
+                      esyaEkle("obsidyen", 15, "OBSIDIAN", 4, "§5Obsidyen", "EMERALD", 4);
+                      esyaEkle("taskilic", 19, "STONE_SWORD", 1, "§7Tas Kilic", "IRON_INGOT", 10);
+                      esyaEkle("demirkilic", 20, "IRON_SWORD", 1, "§fDemir Kilic", "GOLD_INGOT", 7);
+                      esyaEkle("elmaskilic", 21, "DIAMOND_SWORD", 1, "§bElmas Kilic", "EMERALD", 4);
+                      esyaEkle("savurma", 22, "KNOCKBACK_STICK", 1, "§dSavurma Cubugu", "GOLD_INGOT", 5);
+                      esyaEkle("makas", 23, "SHEARS", 1, "§fMakas", "IRON_INGOT", 20);
+                      esyaEkle("kazma", 24, "IRON_PICKAXE", 1, "§fDemir Kazma", "GOLD_INGOT", 3);
+                      esyaEkle("balta", 25, "IRON_AXE", 1, "§fDemir Balta", "GOLD_INGOT", 3);
+                      esyaEkle("zincirzirh", 28, "CHAINMAIL_ARMOR", 1, "§7Zincir Zirh Seti", "IRON_INGOT", 40);
+                      esyaEkle("demirzirh", 29, "IRON_ARMOR", 1, "§fDemir Zirh Seti", "GOLD_INGOT", 12);
+                      esyaEkle("yay", 30, "BOW", 1, "§6Yay", "GOLD_INGOT", 12);
+                      esyaEkle("ok", 31, "ARROW", 8, "§fOk", "GOLD_INGOT", 2);
+                      esyaEkle("altinelma", 37, "GOLDEN_APPLE", 1, "§6Altin Elma", "GOLD_INGOT", 3);
+                      esyaEkle("atestopu", 38, "FIRE_CHARGE", 1, "§cAtes Topu", "IRON_INGOT", 40);
+                      esyaEkle("tnt", 39, "TNT", 1, "§4TNT", "GOLD_INGOT", 4);
+                      esyaEkle("enderincisi", 40, "ENDER_PEARL", 1, "§3Ender Incisi", "EMERALD", 4);
+                      esyaEkle("sukovasi", 41, "WATER_BUCKET", 1, "§9Su Kovasi", "GOLD_INGOT", 3);
+                      esyaEkle("kopruyumurtasi", 42, "EGG", 1, "§bKopru Yumurtasi", "EMERALD", 2);
+                      try { shopCfg.save(shopFile); } catch (IOException ignored) {}
+                  }
+                  shopCfg = YamlConfiguration.loadConfiguration(shopFile);
+                  devFile = new File(getDataFolder(), "gelistirici.yml");
+                  if (!devFile.exists()) {
+                      devCfg = new YamlConfiguration();
+                      devCfg.set("prefix", "§8[§cBedWarsTR§8] "); devCfg.set("scoreboard-baslik", "§e§lBEDWARS TR");
+                      devCfg.set("geri-sayim-saniye", 10); devCfg.set("bosluk-olme-yuksekligi", 40);
+                      devCfg.set("jenerator-hiz.demir", 2); devCfg.set("jenerator-hiz.altin", 6);
+                      devCfg.set("jenerator-hiz.elmas", 25); devCfg.set("jenerator-hiz.zumrut", 45);
+                      devCfg.set("yukseltme.keskinlik-elmas", 4); devCfg.set("yukseltme.koruma-elmas", 4);
+                      devCfg.set("yukseltme.acele-elmas", 3); devCfg.set("yukseltme.tuzak-elmas", 2);
+                      try { devCfg.save(devFile); } catch (IOException ignored) {}
+                  }
+                  devCfg = YamlConfiguration.loadConfiguration(devFile);
+              }
+          """
+          '
           U="https://hub."
           U="${U}spigotmc.org/nexus/content/repositories/snapshots/"
           echo "<settings><profiles><profile><id>s</id><repositories><repository><id>spigot</id><url>${U}</url></repository></repositories></profile></profiles><activeProfiles><activeProfile>s</activeProfile></activeProfiles></settings>" > settings.xml
