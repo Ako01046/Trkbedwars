@@ -328,8 +328,10 @@ public class BedWarsTR extends JavaPlugin implements CommandExecutor, TabComplet
             } else if (e.getSlot() == 16 && !t.tuzakVar && elmasHarca(p, devCfg.getInt("yukseltme.tuzak-elmas", 2))) {
                 t.tuzakVar = true; a.takimMesaj(t, "§dYatak tuzagi kuruldu!");
             }
+            p.updateInventory();
         } else if (b.equals("§8BedWars Market") && a != null) {
             e.setCancelled(true);
+            if (e.getCurrentItem() == null || e.getCurrentItem().getType() == Material.AIR) return;
             Takim t = a.getOyuncuTakimi(p);
             Material yun = (t != null) ? t.yun : Material.WHITE_WOOL;
             ConfigurationSection sec = shopCfg.getConfigurationSection("urunler");
@@ -343,13 +345,29 @@ public class BedWarsTR extends JavaPlugin implements CommandExecutor, TabComplet
                     Material paraMat = Material.matchMaterial(paraStr);
                     if (paraMat == null) paraMat = Material.IRON_INGOT;
                     if (malz.equalsIgnoreCase("CHAINMAIL_ARMOR")) {
-                        if (paraHarca(p, paraMat, fiyat)) { p.getInventory().setLeggings(new ItemStack(Material.CHAINMAIL_LEGGINGS)); p.getInventory().setBoots(new ItemStack(Material.CHAINMAIL_BOOTS)); if (t != null) a.buyuUygula(p, t); }
+                        if (paraHarca(p, paraMat, fiyat)) {
+                            p.getInventory().setLeggings(new ItemStack(Material.CHAINMAIL_LEGGINGS));
+                            p.getInventory().setBoots(new ItemStack(Material.CHAINMAIL_BOOTS));
+                            if (t != null) a.buyuUygula(p, t);
+                            p.updateInventory();
+                        }
                     } else if (malz.equalsIgnoreCase("IRON_ARMOR")) {
-                        if (paraHarca(p, paraMat, fiyat)) { p.getInventory().setLeggings(new ItemStack(Material.IRON_LEGGINGS)); p.getInventory().setBoots(new ItemStack(Material.IRON_BOOTS)); if (t != null) a.buyuUygula(p, t); }
+                        if (paraHarca(p, paraMat, fiyat)) {
+                            p.getInventory().setLeggings(new ItemStack(Material.IRON_LEGGINGS));
+                            p.getInventory().setBoots(new ItemStack(Material.IRON_BOOTS));
+                            if (t != null) a.buyuUygula(p, t);
+                            p.updateInventory();
+                        }
                     } else {
-                        ItemStack is = new ItemStack(malzemeBul(malz, yun), miktar);
+                        Material mat = malzemeBul(malz, yun);
+                        ItemStack is = new ItemStack(mat, miktar);
                         if (malz.equalsIgnoreCase("KNOCKBACK_STICK")) is.addUnsafeEnchantment(Enchantment.KNOCKBACK, 1);
-                        if (paraHarca(p, paraMat, fiyat)) { p.getInventory().addItem(is); if (t != null) a.buyuUygula(p, t); }
+                        if (paraHarca(p, paraMat, fiyat)) {
+                            if (mat.name().endsWith("_SWORD")) p.getInventory().remove(Material.WOODEN_SWORD);
+                            p.getInventory().addItem(is);
+                            if (t != null) a.buyuUygula(p, t);
+                            p.updateInventory();
+                        }
                     }
                     break;
                 }
@@ -435,6 +453,9 @@ public class BedWarsTR extends JavaPlugin implements CommandExecutor, TabComplet
         if (a == null || !a.oynaniyor) return;
         e.setDeathMessage(null);
         e.getDrops().clear();
+        e.setKeepInventory(false);
+        olen.getInventory().clear();
+        olen.getInventory().setArmorContents(null);
         Player katil = olen.getKiller();
         Takim t = a.getOyuncuTakimi(olen);
         Bukkit.getScheduler().runTaskLater(this, () -> {
@@ -472,7 +493,6 @@ public class BedWarsTR extends JavaPlugin implements CommandExecutor, TabComplet
             a.kazananKontrol();
         }
     }
-
     @EventHandler
     public void onInteract(PlayerInteractEvent e) {
         Player p = e.getPlayer();
