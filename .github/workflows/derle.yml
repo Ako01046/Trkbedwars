@@ -16,13 +16,7 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
       - name: JAR Olustur
-        run: |
-          P="https://repo."
-          P="${P}papermc.io/repository/maven-public/"
-          S="https://hub."
-          S="${S}spigotmc.org/nexus/content/repositories/snapshots/"
-          echo "<settings><profiles><profile><id>r</id><repositories><repository><id>paper</id><url>${P}</url></repository><repository><id>spigot</id><url>${S}</url></repository></repositories><pluginRepositories><pluginRepository><id>central</id><url>https://apache.org</url></pluginRepository></pluginRepositories></profile></profiles><activeProfiles><activeProfile>r</activeProfile></activeProfiles></settings>" > settings.xml
-          mvn -B -U -s settings.xml package --file pom.xml
+        run: mvn -B package --file pom.xml
       - name: JAR Dosyasini Yukle
         uses: actions/upload-artifact@v4
         with:
