@@ -1,221 +1,198 @@
 package tr.bedwars;
-import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
-import org.bukkit.Color;
-import org.bukkit.GameMode;
-import org.bukkit.Location;
-import org.bukkit.Material;
-import org.bukkit.Particle;
-import org.bukkit.Sound;
-import org.bukkit.block.Block;
+
+import org.bukkit.*;
+import org.bukkit.block.*;
 import org.bukkit.block.data.type.Bed;
-import org.bukkit.command.Command;
-import org.bukkit.command.CommandExecutor;
-import org.bukkit.command.CommandSender;
-import org.bukkit.command.PluginCommand;
-import org.bukkit.command.TabCompleter;
+import org.bukkit.command.*;
 import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.configuration.file.FileConfiguration;
-import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.configuration.file.*;
 import org.bukkit.enchantments.Enchantment;
-import org.bukkit.entity.Entity;
-import org.bukkit.entity.EntityType;
-import org.bukkit.entity.Fireball;
-import org.bukkit.entity.Player;
-import org.bukkit.entity.TNTPrimed;
-import org.bukkit.entity.Villager;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.Listener;
-import org.bukkit.event.block.Action;
-import org.bukkit.event.block.BlockBreakEvent;
-import org.bukkit.event.block.BlockPlaceEvent;
-import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.entity.*;
+import org.bukkit.event.*;
+import org.bukkit.event.block.*;
+import org.bukkit.event.entity.*;
 import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.event.player.PlayerEggThrowEvent;
-import org.bukkit.event.player.PlayerInteractEntityEvent;
-import org.bukkit.event.player.PlayerInteractEvent;
-import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.inventory.meta.LeatherArmorMeta;
+import org.bukkit.event.player.*;
+import org.bukkit.inventory.*;
+import org.bukkit.inventory.meta.*;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.potion.PotionEffect;
-import org.bukkit.potion.PotionEffectType;
+import org.bukkit.potion.*;
 import org.bukkit.scheduler.BukkitRunnable;
-import org.bukkit.scoreboard.Criteria;
-import org.bukkit.scoreboard.DisplaySlot;
-import org.bukkit.scoreboard.Objective;
-import org.bukkit.scoreboard.Scoreboard;
-import java.io.File;
-import java.io.IOException;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
+import org.bukkit.scoreboard.*;
+import java.io.*;
+import java.util.*;
+
 public class BedWarsTR extends JavaPlugin implements CommandExecutor, TabCompleter, Listener {
-private final Map<String, Arena> arenalar = new HashMap<>();
-private final Map<UUID, String> seciliEfekt = new HashMap<>();
-private FileConfiguration shopCfg, devCfg;
-private File shopFile, devFile;
-@Override
-public void onEnable() {
-saveDefaultConfig();
-dosyalariYukle();
-PluginCommand bwCmd = getCommand("bw");
-bwCmd.setExecutor(this);
-bwCmd.setTabCompleter(this);
-getCommand("market").setExecutor(this);
-Bukkit.getPluginManager().registerEvents(this, this);
-arenalariYukle();
-jeneratorVeTabloDongusu();
-}
-@Override
-public void onDisable() {
-arenalariKaydet();
-for (Arena a : arenalar.values()) a.haritayiSifirla();
-}
-private void esyaEkle(String id, int slot, String malzeme, int miktar, String isim, String para, int fiyat) {
-String p = "urunler." + id;
-shopCfg.set(p + ".slot", slot);
-shopCfg.set(p + ".malzeme", malzeme);
-shopCfg.set(p + ".miktar", miktar);
-shopCfg.set(p + ".isim", isim);
-shopCfg.set(p + ".para", para);
-shopCfg.set(p + ".fiyat", fiyat);
-}
-private void dosyalariYukle() {
-shopFile = new File(getDataFolder(), "shop.yml");
-if (!shopFile.exists()) {
-shopCfg = new YamlConfiguration();
-esyaEkle("yun", 10, "TEAM_WOOL", 16, "§fTakim Yunu", "IRON_INGOT", 4);
-esyaEkle("kil", 11, "TERRACOTTA", 16, "§6Sert Kil", "IRON_INGOT", 12);
-esyaEkle("cam", 12, "GLASS", 4, "§bCam", "IRON_INGOT", 12);
-esyaEkle("endtasi", 13, "END_STONE", 12, "§eEnd Tasi", "IRON_INGOT", 24);
-esyaEkle("tahta", 14, "OAK_PLANKS", 16, "§6Mese Tahtasi", "GOLD_INGOT", 4);
-esyaEkle("obsidyen", 15, "OBSIDIAN", 4, "§5Obsidyen", "EMERALD", 4);
-esyaEkle("taskilic", 19, "STONE_SWORD", 1, "§7Tas Kilic", "IRON_INGOT", 10);
-esyaEkle("demirkilic", 20, "IRON_SWORD", 1, "§fDemir Kilic", "GOLD_INGOT", 7);
-esyaEkle("elmaskilic", 21, "DIAMOND_SWORD", 1, "§bElmas Kilic", "EMERALD", 4);
-esyaEkle("savurma", 22, "KNOCKBACK_STICK", 1, "§dSavurma Cubugu", "GOLD_INGOT", 5);
-esyaEkle("makas", 23, "SHEARS", 1, "§fMakas", "IRON_INGOT", 20);
-esyaEkle("kazma", 24, "IRON_PICKAXE", 1, "§fDemir Kazma", "GOLD_INGOT", 3);
-esyaEkle("balta", 25, "IRON_AXE", 1, "§fDemir Balta", "GOLD_INGOT", 3);
-esyaEkle("zincirzirh", 28, "CHAINMAIL_ARMOR", 1, "§7Zincir Zirh Seti", "IRON_INGOT", 40);
-esyaEkle("demirzirh", 29, "IRON_ARMOR", 1, "§fDemir Zirh Seti", "GOLD_INGOT", 12);
-esyaEkle("yay", 30, "BOW", 1, "§6Yay", "GOLD_INGOT", 12);
-esyaEkle("ok", 31, "ARROW", 8, "§fOk", "GOLD_INGOT", 2);
-esyaEkle("altinelma", 37, "GOLDEN_APPLE", 1, "§6Altin Elma", "GOLD_INGOT", 3);
-esyaEkle("atestopu", 38, "FIRE_CHARGE", 1, "§cAtes Topu", "IRON_INGOT", 40);
-esyaEkle("tnt", 39, "TNT", 1, "§4TNT", "GOLD_INGOT", 4);
-esyaEkle("enderincisi", 40, "ENDER_PEARL", 1, "§3Ender Incisi", "EMERALD", 4);
-esyaEkle("sukovasi", 41, "WATER_BUCKET", 1, "§9Su Kovasi", "GOLD_INGOT", 3);
-esyaEkle("kopruyumurtasi", 42, "EGG", 1, "§bKopru Yumurtasi", "EMERALD", 2);
-try { shopCfg.save(shopFile); } catch (IOException ignored) {}
-}
-shopCfg = YamlConfiguration.loadConfiguration(shopFile);
-devFile = new File(getDataFolder(), "gelistirici.yml");
-if (!devFile.exists()) {
-devCfg = new YamlConfiguration();
-devCfg.set("prefix", "§8[§cBedWarsTR§8] ");
-devCfg.set("scoreboard-baslik", "§e§lBEDWARS TR");
-devCfg.set("geri-sayim-saniye", 10);
-devCfg.set("bosluk-olme-yuksekligi", 40);
-devCfg.set("jenerator-hiz.demir", 2);
-devCfg.set("jenerator-hiz.altin", 6);
-devCfg.set("jenerator-hiz.elmas", 25);
-devCfg.set("jenerator-hiz.zumrut", 45);
-devCfg.set("yukseltme.keskinlik-elmas", 4);
-devCfg.set("yukseltme.koruma-elmas", 4);
-devCfg.set("yukseltme.acele-elmas", 3);
-devCfg.set("yukseltme.tuzak-elmas", 2);
-try { devCfg.save(devFile); } catch (IOException ignored) {}
-}
-devCfg = YamlConfiguration.loadConfiguration(devFile);
-}
-@Override
-public List onTabComplete(CommandSender sender, Command cmd, String alias, String... args) {
-List argList = Arrays.asList(args);
-List liste = new ArrayList<>();
-if (argList.size() == 1) {
-liste.addAll(List.of("katil", "ayril", "efekt"));
-if (sender.isOp()) {
-liste.addAll(List.of("olustur", "lobi", "izleyici", "takim", "jenerator", "marketkoy", "yukseltmekoy", "koylusil", "baslat", "yenile"));
-}
-} else if (argList.size() == 2) {
-String alt = argList.get(0).toLowerCase();
-if (alt.equals("katil") || (sender.isOp() && List.of("lobi", "izleyici", "takim", "jenerator").contains(alt))) {
-liste.addAll(arenalar.keySet());
-}
-} else if (argList.size() == 3 && sender.isOp()) {
-String alt = argList.get(0).toLowerCase();
-if (alt.equals("takim")) {
-liste.addAll(List.of("kirmizi", "mavi", "yesil", "sari", "beyaz", "gri", "pembe", "turkuaz", "turuncu", "mor", "siyah", "acikmavi"));
-} else if (alt.equals("jenerator")) {
-liste.addAll(List.of("demir", "altin", "elmas", "zumrut"));
-}
-} else if (argList.size() == 4 && sender.isOp() && argList.get(0).equalsIgnoreCase("takim")) {
-liste.addAll(List.of("dogus", "yatak"));
-}
-String son = argList.get(argList.size() - 1).toLowerCase();
-return liste.stream().filter(s -> s.toLowerCase().startsWith(son)).toList();
-}
-@Override
-public boolean onCommand(CommandSender sender, Command cmd, String label, String... args) {
-if (!(sender instanceof Player p)) return true;
-List argList = Arrays.asList(args);
-String prf = devCfg.getString("prefix", "§8[§cBedWarsTR§8] ");
-if (cmd.getName().equalsIgnoreCase("market")) {
-if (getOyuncuArenasi(p) != null) marketAc(p);
-return true;
-}
-if (argList.isEmpty()) {
-if (p.isOp()) p.sendMessage(prf + "§c/bw olustur, lobi, izleyici, takim, jenerator, marketkoy, yukseltmekoy, koylusil, katil, ayril, baslat, efekt, yenile");
-else p.sendMessage(prf + "§e/bw katil , ayril, efekt");
-return true;
-}
-String alt = argList.get(0).toLowerCase();
-if (alt.equals("efekt")) { efektMenusuAc(p); return true; }
-if (alt.equals("katil") && argList.size() >= 2) {
-Arena a = arenalar.get(argList.get(1).toLowerCase());
-if (a != null) a.oyuncuKatil(p);
-return true;
-}
-if (alt.equals("ayril")) {
-Arena a = getOyuncuArenasi(p);
-if (a != null) a.oyuncuAyril(p);
-return true;
-}
-if (!p.isOp()) {
-p.sendMessage(prf + "§cBu komutu sadece OP yetkililer kullanabilir!");
-return true;
-}
-if (alt.equals("olustur") && argList.size() >= 2) {
-arenalar.put(argList.get(1).toLowerCase(), new Arena(argList.get(1)));
-arenalariKaydet();
-p.sendMessage(prf + "§aArena olusturuldu: " + argList.get(1));
-} else if (alt.equals("lobi") && argList.size() >= 2) {
-Arena a = arenalar.get(argList.get(1).toLowerCase());
-if (a != null) { a.beklemeLobisi = p.getLocation(); arenalariKaydet(); p.sendMessage(prf + "§aLobi ayarlandi!"); }
-} else if (alt.equals("izleyici") && argList.size() >= 2) {
-Arena a = arenalar.get(argList.get(1).toLowerCase());
-if (a != null) { a.izleyiciNoktasi = p.getLocation(); arenalariKaydet(); p.sendMessage(prf + "§aIzleyici noktasi ayarlandi!"); }
-} else if (alt.equals("takim") && argList.size() >= 4) {
-Arena a = arenalar.get(argList.get(1).toLowerCase());
-if (a == null) return true;
-Takim t = a.takimlar.get(argList.get(2).toLowerCase());
-if (t == null) return true;
-if (argList.get(3).equalsIgnoreCase("dogus")) { t.dogus = p.getLocation(); p.sendMessage(prf + "§aDogus ayarlandi!"); }
-if (argList.get(3).equalsIgnoreCase("yatak")) { t.yatak = p.getLocation().getBlock().getLocation(); p.sendMessage(prf + "§aYatak ayarlandi!"); }
-arenalariKaydet();
-} else if (alt.equals("jenerator") && argList.size() >= 3) {
-Arena a = arenalar.get(argList.get(1).toLowerCase());
-if (a != null) { a.jeneratorler.add(new Jenerator(argList.get(2).toLowerCase(), p.getLocation())); arenalariKaydet(); p.sendMessage(prf + "§aJenerator eklendi!"); }
-} else if (alt.equals("marketkoy")) {
+
+    private final Map<String, Arena> arenalar = new HashMap<>();
+    private final Map<UUID, String> seciliEfekt = new HashMap<>();
+    private FileConfiguration shopCfg, devCfg;
+    private File shopFile, devFile;
+
+    @Override
+    public void onEnable() {
+        saveDefaultConfig();
+        dosyalariYukle();
+        PluginCommand bwCmd = getCommand("bw");
+        bwCmd.setExecutor(this);
+        bwCmd.setTabCompleter(this);
+        getCommand("market").setExecutor(this);
+        Bukkit.getPluginManager().registerEvents(this, this);
+        arenalariYukle();
+        jeneratorVeTabloDongusu();
+    }
+
+    @Override
+    public void onDisable() {
+        arenalariKaydet();
+        for (Arena a : arenalar.values()) a.haritayiSifirla();
+    }
+
+    private void esyaEkle(String id, int slot, String malzeme, int miktar, String isim, String para, int fiyat) {
+        String p = "urunler." + id;
+        shopCfg.set(p + ".slot", slot);
+        shopCfg.set(p + ".malzeme", malzeme);
+        shopCfg.set(p + ".miktar", miktar);
+        shopCfg.set(p + ".isim", isim);
+        shopCfg.set(p + ".para", para);
+        shopCfg.set(p + ".fiyat", fiyat);
+    }
+
+    private void dosyalariYukle() {
+        shopFile = new File(getDataFolder(), "shop.yml");
+        if (!shopFile.exists()) {
+            shopCfg = new YamlConfiguration();
+            esyaEkle("yun", 10, "TEAM_WOOL", 16, "§fTakim Yunu", "IRON_INGOT", 4);
+            esyaEkle("kil", 11, "TERRACOTTA", 16, "§6Sert Kil", "IRON_INGOT", 12);
+            esyaEkle("cam", 12, "GLASS", 4, "§bCam", "IRON_INGOT", 12);
+            esyaEkle("endtasi", 13, "END_STONE", 12, "§eEnd Tasi", "IRON_INGOT", 24);
+            esyaEkle("tahta", 14, "OAK_PLANKS", 16, "§6Mese Tahtasi", "GOLD_INGOT", 4);
+            esyaEkle("obsidyen", 15, "OBSIDIAN", 4, "§5Obsidyen", "EMERALD", 4);
+            esyaEkle("taskilic", 19, "STONE_SWORD", 1, "§7Tas Kilic", "IRON_INGOT", 10);
+            esyaEkle("demirkilic", 20, "IRON_SWORD", 1, "§fDemir Kilic", "GOLD_INGOT", 7);
+            esyaEkle("elmaskilic", 21, "DIAMOND_SWORD", 1, "§bElmas Kilic", "EMERALD", 4);
+            esyaEkle("savurma", 22, "KNOCKBACK_STICK", 1, "§dSavurma Cubugu", "GOLD_INGOT", 5);
+            esyaEkle("makas", 23, "SHEARS", 1, "§fMakas", "IRON_INGOT", 20);
+            esyaEkle("kazma", 24, "IRON_PICKAXE", 1, "§fDemir Kazma", "GOLD_INGOT", 3);
+            esyaEkle("balta", 25, "IRON_AXE", 1, "§fDemir Balta", "GOLD_INGOT", 3);
+            esyaEkle("zincirzirh", 28, "CHAINMAIL_ARMOR", 1, "§7Zincir Zirh Seti", "IRON_INGOT", 40);
+            esyaEkle("demirzirh", 29, "IRON_ARMOR", 1, "§fDemir Zirh Seti", "GOLD_INGOT", 12);
+            esyaEkle("yay", 30, "BOW", 1, "§6Yay", "GOLD_INGOT", 12);
+            esyaEkle("ok", 31, "ARROW", 8, "§fOk", "GOLD_INGOT", 2);
+            esyaEkle("altinelma", 37, "GOLDEN_APPLE", 1, "§6Altin Elma", "GOLD_INGOT", 3);
+            esyaEkle("atestopu", 38, "FIRE_CHARGE", 1, "§cAtes Topu", "IRON_INGOT", 40);
+            esyaEkle("tnt", 39, "TNT", 1, "§4TNT", "GOLD_INGOT", 4);
+            esyaEkle("enderincisi", 40, "ENDER_PEARL", 1, "§3Ender Incisi", "EMERALD", 4);
+            esyaEkle("sukovasi", 41, "WATER_BUCKET", 1, "§9Su Kovasi", "GOLD_INGOT", 3);
+            esyaEkle("kopruyumurtasi", 42, "EGG", 1, "§bKopru Yumurtasi", "EMERALD", 2);
+            try { shopCfg.save(shopFile); } catch (IOException ignored) {}
+        }
+        shopCfg = YamlConfiguration.loadConfiguration(shopFile);
+
+        devFile = new File(getDataFolder(), "gelistirici.yml");
+        if (!devFile.exists()) {
+            devCfg = new YamlConfiguration();
+            devCfg.set("prefix", "§8[§cBedWarsTR§8] ");
+            devCfg.set("scoreboard-baslik", "§e§lBEDWARS TR");
+            devCfg.set("geri-sayim-saniye", 10);
+            devCfg.set("bosluk-olme-yuksekligi", 40);
+            devCfg.set("jenerator-hiz.demir", 2);
+            devCfg.set("jenerator-hiz.altin", 6);
+            devCfg.set("jenerator-hiz.elmas", 25);
+            devCfg.set("jenerator-hiz.zumrut", 45);
+            devCfg.set("yukseltme.keskinlik-elmas", 4);
+            devCfg.set("yukseltme.koruma-elmas", 4);
+            devCfg.set("yukseltme.acele-elmas", 3);
+            devCfg.set("yukseltme.tuzak-elmas", 2);
+            try { devCfg.save(devFile); } catch (IOException ignored) {}
+        }
+        devCfg = YamlConfiguration.loadConfiguration(devFile);
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command cmd, String alias, String... args) {
+        List<String> argList = Arrays.asList(args);
+        List<String> liste = new ArrayList<>();
+        if (argList.size() == 1) {
+            liste.addAll(List.of("katil", "ayril", "efekt"));
+            if (sender.isOp()) {
+                liste.addAll(List.of("olustur", "lobi", "izleyici", "takim", "jenerator", "marketkoy", "yukseltmekoy", "koylusil", "baslat", "yenile"));
+            }
+        } else if (argList.size() == 2) {
+            String alt = argList.get(0).toLowerCase();
+            if (alt.equals("katil") || (sender.isOp() && List.of("lobi", "izleyici", "takim", "jenerator").contains(alt))) {
+                liste.addAll(arenalar.keySet());
+            }
+        } else if (argList.size() == 3 && sender.isOp()) {
+            String alt = argList.get(0).toLowerCase();
+            if (alt.equals("takim")) {
+                liste.addAll(List.of("kirmizi", "mavi", "yesil", "sari", "beyaz", "gri", "pembe", "turkuaz", "turuncu", "mor", "siyah", "acikmavi"));
+            } else if (alt.equals("jenerator")) {
+                liste.addAll(List.of("demir", "altin", "elmas", "zumrut"));
+            }
+        } else if (argList.size() == 4 && sender.isOp() && argList.get(0).equalsIgnoreCase("takim")) {
+            liste.addAll(List.of("dogus", "yatak"));
+        }
+        String son = argList.get(argList.size() - 1).toLowerCase();
+        return liste.stream().filter(s -> s.toLowerCase().startsWith(son)).toList();
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command cmd, String label, String... args) {
+        if (!(sender instanceof Player p)) return true;
+        List<String> argList = Arrays.asList(args);
+        String prf = devCfg.getString("prefix", "§8[§cBedWarsTR§8] ");
+
+        if (cmd.getName().equalsIgnoreCase("market")) {
+            if (getOyuncuArenasi(p) != null) marketAc(p);
+            return true;
+        }
+        if (argList.isEmpty()) {
+            if (p.isOp()) p.sendMessage(prf + "§c/bw olustur, lobi, izleyici, takim, jenerator, marketkoy, yukseltmekoy, koylusil, katil, ayril, baslat, efekt, yenile");
+            else p.sendMessage(prf + "§e/bw katil <arena>, ayril, efekt");
+            return true;
+        }
+
+        String alt = argList.get(0).toLowerCase();
+        if (alt.equals("efekt")) { efektMenusuAc(p); return true; }
+        if (alt.equals("katil") && argList.size() >= 2) {
+            Arena a = arenalar.get(argList.get(1).toLowerCase());
+            if (a != null) a.oyuncuKatil(p);
+            return true;
+        }
+        if (alt.equals("ayril")) {
+            Arena a = getOyuncuArenasi(p);
+            if (a != null) a.oyuncuAyril(p);
+            return true;
+        }
+
+        if (!p.isOp()) {
+            p.sendMessage(prf + "§cBu komutu sadece OP yetkililer kullanabilir!");
+            return true;
+        }
+
+        if (alt.equals("olustur") && argList.size() >= 2) {
+            arenalar.put(argList.get(1).toLowerCase(), new Arena(argList.get(1)));
+            arenalariKaydet();
+            p.sendMessage(prf + "§aArena olusturuldu: " + argList.get(1));
+        } else if (alt.equals("lobi") && argList.size() >= 2) {
+            Arena a = arenalar.get(argList.get(1).toLowerCase());
+            if (a != null) { a.beklemeLobisi = p.getLocation(); arenalariKaydet(); p.sendMessage(prf + "§aLobi ayarlandi!"); }
+        } else if (alt.equals("izleyici") && argList.size() >= 2) {
+            Arena a = arenalar.get(argList.get(1).toLowerCase());
+            if (a != null) { a.izleyiciNoktasi = p.getLocation(); arenalariKaydet(); p.sendMessage(prf + "§aIzleyici noktasi ayarlandi!"); }
+        } else if (alt.equals("takim") && argList.size() >= 4) {
+            Arena a = arenalar.get(argList.get(1).toLowerCase());
+            if (a == null) return true;
+            Takim t = a.takimlar.get(argList.get(2).toLowerCase());
+            if (t == null) return true;
+            if (argList.get(3).equalsIgnoreCase("dogus")) { t.dogus = p.getLocation(); p.sendMessage(prf + "§aDogus ayarlandi!"); }
+            if (argList.get(3).equalsIgnoreCase("yatak")) { t.yatak = p.getLocation().getBlock().getLocation(); p.sendMessage(prf + "§aYatak ayarlandi!"); }
+            arenalariKaydet();
+        } else if (alt.equals("jenerator") && argList.size() >= 3) {
+            Arena a = arenalar.get(argList.get(1).toLowerCase());
+            if (a != null) { a.jeneratorler.add(new Jenerator(argList.get(2).toLowerCase(), p.getLocation())); arenalariKaydet(); p.sendMessage(prf + "§aJenerator eklendi!"); }
+        } else if (alt.equals("marketkoy")) {
 Villager v = (Villager) p.getWorld().spawnEntity(p.getLocation(), EntityType.VILLAGER);
 v.setCustomName("§6§lESYA MARKETI"); v.setCustomNameVisible(true); v.setAI(false); v.setInvulnerable(true);
 } else if (alt.equals("yukseltmekoy")) {
@@ -776,4 +753,4 @@ static class Jenerator {
 String tip; Location konum;
 Jenerator(String tip, Location konum) { this.tip = tip; this.konum = konum; }
 }
-}
+                                   }
