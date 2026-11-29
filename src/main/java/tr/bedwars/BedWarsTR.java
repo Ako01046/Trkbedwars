@@ -212,6 +212,82 @@ public class BedWarsTR extends JavaPlugin implements CommandExecutor, TabComplet
         }
         return true;
     }
+    private Material malzemeBul(String ad, Material yun) {
+        if (ad.equalsIgnoreCase("TEAM_WOOL")) return yun;
+        if (ad.equalsIgnoreCase("KNOCKBACK_STICK")) return Material.STICK;
+        if (ad.equalsIgnoreCase("CHAINMAIL_ARMOR")) return Material.CHAINMAIL_BOOTS;
+        if (ad.equalsIgnoreCase("IRON_ARMOR")) return Material.IRON_BOOTS;
+        Material m = Material.matchMaterial(ad);
+        return (m != null) ? m : Material.STONE;
+    }
+
+    private String paraAdi(String para) {
+        return switch (para.toUpperCase()) {
+            case "GOLD_INGOT" -> "Altin";
+            case "EMERALD" -> "Zumrut";
+            case "DIAMOND" -> "Elmas";
+            default -> "Demir";
+        };
+    }
+
+    private void marketAc(Player p) {
+        Inventory inv = Bukkit.createInventory(null, 54, "§8BedWars Market");
+        Arena a = getOyuncuArenasi(p);
+        Takim t = (a != null) ? a.getOyuncuTakimi(p) : null;
+        Material yun = (t != null) ? t.yun : Material.WHITE_WOOL;
+        ConfigurationSection sec = shopCfg.getConfigurationSection("urunler");
+        if (sec != null) {
+            for (String key : sec.getKeys(false)) {
+                int slot = sec.getInt(key + ".slot", 10);
+                String malz = sec.getString(key + ".malzeme", "STONE");
+                int miktar = sec.getInt(key + ".miktar", 1);
+                String isim = sec.getString(key + ".isim", key);
+                String para = sec.getString(key + ".para", "IRON_INGOT");
+                int fiyat = sec.getInt(key + ".fiyat", 1);
+                if (slot >= 0 && slot < 54) {
+                    inv.setItem(slot, urun(malzemeBul(malz, yun), miktar, isim, "§7" + fiyat + " " + paraAdi(para)));
+                }
+            }
+        }
+        p.openInventory(inv);
+    }
+
+    private void yukseltmeAc(Player p) {
+        Inventory inv = Bukkit.createInventory(null, 27, "§8Takim Yukseltmeleri");
+        inv.setItem(10, urun(Material.IRON_SWORD, 1, "§cKeskinlik I", "§b" + devCfg.getInt("yukseltme.keskinlik-elmas", 4) + " Elmas"));
+        inv.setItem(12, urun(Material.IRON_CHESTPLATE, 1, "§aZirh Korumasi", "§b" + devCfg.getInt("yukseltme.koruma-elmas", 4) + " Elmas"));
+        inv.setItem(14, urun(Material.GOLDEN_PICKAXE, 1, "§eMadenci Acele I", "§b" + devCfg.getInt("yukseltme.acele-elmas", 3) + " Elmas"));
+        inv.setItem(16, urun(Material.TRIPWIRE_HOOK, 1, "§dYatak Tuzagi (Korluk + Alarm)", "§b" + devCfg.getInt("yukseltme.tuzak-elmas", 2) + " Elmas"));
+        p.openInventory(inv);
+    }
+
+    private void takimSeciciAc(Player p, Arena a) {
+        Inventory inv = Bukkit.createInventory(null, 18, "§8Takim Sec");
+        int slot = 0;
+        for (Takim t : a.takimlar.values()) {
+            if (t.dogus != null && slot < 18) {
+                inv.setItem(slot++, urun(t.yun, 1, t.renk + t.isim, "§7Oyuncu: §f" + t.oyuncular.size()));
+            }
+        }
+        p.openInventory(inv);
+    }
+
+    private void efektMenusuAc(Player p) {
+        Inventory inv = Bukkit.createInventory(null, 27, "§8Final Kill Efektleri");
+        inv.setItem(11, urun(Material.NETHER_STAR, 1, "§bSimsek", "§aSec"));
+        inv.setItem(13, urun(Material.REDSTONE_BLOCK, 1, "§4Kan Patlamasi", "§aSec"));
+        inv.setItem(15, urun(Material.TOTEM_OF_UNDYING, 1, "§eTotem", "§aSec"));
+        p.openInventory(inv);
+    }
+
+    private ItemStack urun(Material mat, int m, String ad, String lore) {
+        ItemStack i = new ItemStack(mat, m);
+        ItemMeta meta = i.getItemMeta();
+        meta.setDisplayName(ad);
+        meta.setLore(List.of(lore));
+        i.setItemMeta(meta);
+        return i;
+    }
     @EventHandler
     public void onClick(InventoryClickEvent e) {
         if (!(e.getWhoClicked() instanceof Player p)) return;
