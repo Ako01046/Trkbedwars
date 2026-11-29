@@ -10,24 +10,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Java 25 Kur
+      - name: Java 21 Kur
         uses: actions/setup-java@v4
         with:
-          java-version: '25'
+          java-version: '21'
           distribution: 'temurin'
       - name: JAR Olustur
         run: |
           mkdir -p build/classes target
           python3 -c '
           import urllib.request, xml.etree.ElementTree as ET
-          b = "https://papermc.io"
+          h = "https://hub."
+          b = h + "spigotmc.org/nexus/content/repositories/snapshots/org/spigotmc/spigot-api"
           req = lambda u: urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})).read()
           ver = ET.fromstring(req(b + "/maven-metadata.xml")).find(".//latest").text
           val = ET.fromstring(req(f"{b}/{ver}/maven-metadata.xml")).find(".//value").text
-          print("Indiriliyor:", f"paper-api-{val}.jar")
-          open("paper-api.jar", "wb").write(req(f"{b}/{ver}/paper-api-{val}.jar"))
+          print("Indiriliyor:", f"spigot-api-{val}.jar")
+          open("api.jar", "wb").write(req(f"{b}/{ver}/spigot-api-{val}.jar"))
           '
-          javac -encoding UTF-8 -cp paper-api.jar -d build/classes src/main/java/tr/bedwars/BedWarsTR.java
+          javac -encoding UTF-8 -cp api.jar -d build/classes src/main/java/tr/bedwars/BedWarsTR.java
           cp -r src/main/resources/* build/classes/
           jar cf target/BedWarsTR-1.1.jar -C build/classes .
       - name: JAR Dosyasini Yukle
