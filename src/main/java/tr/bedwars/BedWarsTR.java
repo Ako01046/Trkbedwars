@@ -4,8 +4,8 @@ import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.type.Bed;
 import org.bukkit.command.*;
-import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.configuration.file.*;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.*;
 import org.bukkit.event.*;
 import org.bukkit.event.block.*;
@@ -13,32 +13,32 @@ import org.bukkit.event.entity.*;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.player.*;
 import org.bukkit.inventory.*;
-import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.inventory.meta.LeatherArmorMeta;
+import org.bukkit.inventory.meta.*;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.potion.*;
 import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.scoreboard.*;
+import java.io.*;
 import java.util.*;
 
 public class BedWarsTR extends JavaPlugin implements CommandExecutor, TabCompleter, Listener {
 
     private final Map<String, Arena> arenalar = new HashMap<>();
     private final Map<UUID, String> seciliEfekt = new HashMap<>();
-
-    private static final List<String> TUM_RENKLER = Arrays.asList(
-            "kirmizi", "mavi", "yesil", "sari", "turuncu", "mor",
-            "pembe", "turkuaz", "beyaz", "siyah", "gri", "kahverengi"
-    );
+    private FileConfiguration shopCfg, devCfg;
+    private File shopFile, devFile;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        getCommand("bw").setExecutor(this);
-        getCommand("bw").setTabCompleter(this);
+        dosyalariYukle();
+        PluginCommand bwCmd = getCommand("bw");
+        bwCmd.setExecutor(this);
+        bwCmd.setTabCompleter(this);
         getCommand("market").setExecutor(this);
-        getCommand("market").setTabCompleter(this);
         Bukkit.getPluginManager().registerEvents(this, this);
         arenalariYukle();
-        jeneratorDongusu();
+        jeneratorVeTabloDongusu();
     }
 
     @Override
@@ -47,17 +47,79 @@ public class BedWarsTR extends JavaPlugin implements CommandExecutor, TabComplet
         for (Arena a : arenalar.values()) a.haritayiSifirla();
     }
 
+    private void dosyalariYukle() {
+        shopFile = new File(getDataFolder(), "shop.yml");
+        if (!shopFile.exists()) {
+            shopCfg = new YamlConfiguration();
+            shopCfg.set("yun.fiyat", 4); shopCfg.set("yun.miktar", 16);
+            shopCfg.set("endtasi.fiyat", 24); shopCfg.set("endtasi.miktar", 12);
+            shopCfg.set("taskilic.fiyat", 10);
+            shopCfg.set("demirkilic.fiyat", 7);
+            shopCfg.set("altinelma.fiyat", 3);
+            shopCfg.set("atestopu.fiyat", 40);
+            shopCfg.set("kopruyumurtasi.fiyat", 2);
+            shopCfg.set("tnt.fiyat", 4);
+            try { shopCfg.save(shopFile); } catch (IOException ignored) {}
+        }
+        shopCfg = YamlConfiguration.loadConfiguration(shopFile);
+
+        devFile = new File(getDataFolder(), "gelistirici.yml");
+        if (!devFile.exists()) {
+            devCfg = new YamlConfiguration();
+            devCfg.set("prefix", "§8[§cBedWarsTR§8] ");
+            devCfg.set("scoreboard-baslik", "§e§lBEDWARS TR");
+            devCfg.set("jenerator-hiz.demir", 2);
+            devCfg.set("jenerator-hiz.altin", 6);
+            devCfg.set("jenerator-hiz.elmas", 25);
+            devCfg.set("jenerator-hiz.zumrut", 45);
+            devCfg.set("yukseltme.keskinlik-elmas", 4);
+            devCfg.set("yukseltme.koruma-elmas", 4);
+            devCfg.set("yukseltme.acele-elmas", 3);
+            try { devCfg.save(devFile); } catch (IOException ignored) {}
+        }
+        devCfg = YamlConfiguration.loadConfiguration(devFile);
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command cmd, String alias, String... args) {
+        List<String> argList = Arrays.asList(args);
+        List<String> liste = new ArrayList<>();
+        if (argList.size() == 1) {
+            liste.addAll(List.of("katil", "ayril", "efekt"));
+            if (sender.hasPermission("bedwars.admin")) {
+                liste.addAll(List.of("olustur", "lobi", "takim", "jenerator", "marketkoy", "yukseltmekoy", "baslat", "yenile"));
+            }
+        } else if (argList.size() == 2) {
+            String alt = argList.get(0).toLowerCase();
+            if (List.of("katil", "lobi", "takim", "jenerator").contains(alt)) {
+                liste.addAll(arenalar.keySet());
+            }
+        } else if (argList.size() == 3) {
+            String alt = argList.get(0).toLowerCase();
+            if (alt.equals("takim")) {
+                liste.addAll(List.of("kirmizi", "mavi", "yesil", "sari", "beyaz", "gri", "pembe", "turkuaz", "turuncu", "mor", "siyah", "acikmavi"));
+            } else if (alt.equals("jenerator")) {
+                liste.addAll(List.of("demir", "altin", "elmas", "zumrut"));
+            }
+        } else if (argList.size() == 4 && argList.get(0).equalsIgnoreCase("takim")) {
+            liste.addAll(List.of("dogus", "yatak"));
+        }
+        String son = argList.get(argList.size() - 1).toLowerCase();
+        return liste.stream().filter(s -> s.toLowerCase().startsWith(son)).toList();
+    }
+
     @Override
     public boolean onCommand(CommandSender sender, Command cmd, String label, String... args) {
         if (!(sender instanceof Player p)) return true;
         List<String> argList = Arrays.asList(args);
+        String prf = devCfg.getString("prefix", "§8[§cBedWarsTR§8] ");
 
         if (cmd.getName().equalsIgnoreCase("market")) {
             if (getOyuncuArenasi(p) != null) marketAc(p);
             return true;
         }
         if (argList.isEmpty()) {
-            p.sendMessage("§c/bw olustur, lobi, takim, jenerator, marketkoy, katil, ayril, baslat, efekt");
+            p.sendMessage(prf + "§c/bw olustur, lobi, takim, jenerator, marketkoy, yukseltmekoy, katil, ayril, baslat, efekt, yenile");
             return true;
         }
 
@@ -65,24 +127,30 @@ public class BedWarsTR extends JavaPlugin implements CommandExecutor, TabComplet
         if (alt.equals("olustur") && p.hasPermission("bedwars.admin") && argList.size() >= 2) {
             arenalar.put(argList.get(1).toLowerCase(), new Arena(argList.get(1)));
             arenalariKaydet();
-            p.sendMessage("§aArena olusturuldu: " + argList.get(1));
+            p.sendMessage(prf + "§aArena olusturuldu: " + argList.get(1));
         } else if (alt.equals("lobi") && p.hasPermission("bedwars.admin") && argList.size() >= 2) {
             Arena a = arenalar.get(argList.get(1).toLowerCase());
-            if (a != null) { a.beklemeLobisi = p.getLocation(); arenalariKaydet(); p.sendMessage("§aLobi ayarlandi!"); }
+            if (a != null) { a.beklemeLobisi = p.getLocation(); arenalariKaydet(); p.sendMessage(prf + "§aLobi ayarlandi!"); }
         } else if (alt.equals("takim") && p.hasPermission("bedwars.admin") && argList.size() >= 4) {
             Arena a = arenalar.get(argList.get(1).toLowerCase());
             if (a == null) return true;
             Takim t = a.takimlar.get(argList.get(2).toLowerCase());
             if (t == null) return true;
-            if (argList.get(3).equalsIgnoreCase("dogus")) { t.dogus = p.getLocation(); p.sendMessage("§aDogus ayarlandi!"); }
-            if (argList.get(3).equalsIgnoreCase("yatak")) { t.yatak = p.getLocation().getBlock().getLocation(); p.sendMessage("§aYatak ayarlandi!"); }
+            if (argList.get(3).equalsIgnoreCase("dogus")) { t.dogus = p.getLocation(); p.sendMessage(prf + "§aDogus ayarlandi!"); }
+            if (argList.get(3).equalsIgnoreCase("yatak")) { t.yatak = p.getLocation().getBlock().getLocation(); p.sendMessage(prf + "§aYatak ayarlandi!"); }
             arenalariKaydet();
         } else if (alt.equals("jenerator") && p.hasPermission("bedwars.admin") && argList.size() >= 3) {
             Arena a = arenalar.get(argList.get(1).toLowerCase());
-            if (a != null) { a.jeneratorler.add(new Jenerator(argList.get(2).toLowerCase(), p.getLocation())); arenalariKaydet(); p.sendMessage("§aJenerator eklendi!"); }
+            if (a != null) { a.jeneratorler.add(new Jenerator(argList.get(2).toLowerCase(), p.getLocation())); arenalariKaydet(); p.sendMessage(prf + "§aJenerator eklendi!"); }
         } else if (alt.equals("marketkoy") && p.hasPermission("bedwars.admin")) {
             Villager v = (Villager) p.getWorld().spawnEntity(p.getLocation(), EntityType.VILLAGER);
             v.setCustomName("§6§lESYA MARKETI"); v.setCustomNameVisible(true); v.setAI(false); v.setInvulnerable(true);
+        } else if (alt.equals("yukseltmekoy") && p.hasPermission("bedwars.admin")) {
+            Villager v = (Villager) p.getWorld().spawnEntity(p.getLocation(), EntityType.VILLAGER);
+            v.setCustomName("§b§lTAKIM YUKSELTMELERI"); v.setCustomNameVisible(true); v.setAI(false); v.setInvulnerable(true);
+        } else if (alt.equals("yenile") && p.hasPermission("bedwars.admin")) {
+            dosyalariYukle();
+            p.sendMessage(prf + "§ashop.yml ve gelistirici.yml yeniden yuklendi!");
         } else if (alt.equals("efekt")) efektMenusuAc(p);
         else if (alt.equals("katil") && argList.size() >= 2) {
             Arena a = arenalar.get(argList.get(1).toLowerCase());
@@ -96,73 +164,36 @@ public class BedWarsTR extends JavaPlugin implements CommandExecutor, TabComplet
         }
         return true;
     }
-
-    @Override
-    public List<String> onTabComplete(CommandSender sender, Command cmd, String alias, String... args) {
-        if (!(sender instanceof Player p)) return Collections.emptyList();
-        if (cmd.getName().equalsIgnoreCase("market")) return Collections.emptyList();
-        if (!cmd.getName().equalsIgnoreCase("bw")) return null;
-
-        List<String> oneriler = new ArrayList<>();
-        boolean admin = p.isOp() || p.hasPermission("bedwars.admin");
-
-        if (args.length == 1) {
-            List<String> komutlar = new ArrayList<>(Arrays.asList("katil", "ayril", "efekt"));
-            if (admin) {
-                komutlar.addAll(Arrays.asList("olustur", "lobi", "takim", "jenerator", "marketkoy", "baslat"));
-            }
-            for (String k : komutlar) {
-                if (k.startsWith(args[0].toLowerCase())) oneriler.add(k);
-            }
-        } else if (args.length == 2) {
-            String alt = args[0].toLowerCase();
-            if (alt.equals("olustur") && admin) {
-                oneriler.add("arena1");
-            } else if (alt.equals("katil") || (admin && Arrays.asList("lobi", "takim", "jenerator").contains(alt))) {
-                if (arenalar.isEmpty()) {
-                    oneriler.add("arena1");
-                } else {
-                    for (String arenaAdi : arenalar.keySet()) {
-                        if (arenaAdi.toLowerCase().startsWith(args[1].toLowerCase())) {
-                            oneriler.add(arenaAdi);
-                        }
-                    }
-                }
-            }
-        } else if (args.length == 3 && admin) {
-            String alt = args[0].toLowerCase();
-            if (alt.equals("takim")) {
-                Arena a = arenalar.get(args[1].toLowerCase());
-                Collection<String> takimListesi = (a != null) ? a.takimlar.keySet() : TUM_RENKLER;
-                for (String takimAdi : takimListesi) {
-                    if (takimAdi.toLowerCase().startsWith(args[2].toLowerCase())) {
-                        oneriler.add(takimAdi);
-                    }
-                }
-            } else if (alt.equals("jenerator")) {
-                for (String tur : Arrays.asList("demir", "altin", "elmas", "zumrut")) {
-                    if (tur.startsWith(args[2].toLowerCase())) oneriler.add(tur);
-                }
-            }
-        } else if (args.length == 4 && admin && args[0].equalsIgnoreCase("takim")) {
-            for (String secenek : Arrays.asList("dogus", "yatak")) {
-                if (secenek.startsWith(args[3].toLowerCase())) oneriler.add(secenek);
-            }
-        }
-
-        Collections.sort(oneriler);
-        return oneriler;
-    }
     private void marketAc(Player p) {
         Inventory inv = Bukkit.createInventory(null, 27, "§8BedWars Market");
-        inv.setItem(10, urun(Material.WHITE_WOOL, 16, "§f16x Yun", "§74 Demir"));
-        inv.setItem(11, urun(Material.END_STONE, 12, "§e12x End Tasi", "§724 Demir"));
-        inv.setItem(12, urun(Material.STONE_SWORD, 1, "§7Tas Kilic", "§710 Demir"));
-        inv.setItem(13, urun(Material.IRON_SWORD, 1, "§fDemir Kilic", "§77 Altin"));
-        inv.setItem(14, urun(Material.GOLDEN_APPLE, 1, "§6Altin Elma", "§73 Altin"));
-        inv.setItem(15, urun(Material.FIRE_CHARGE, 1, "§cAtes Topu", "§740 Demir"));
-        inv.setItem(16, urun(Material.EGG, 1, "§bKopru Yumurtasi", "§72 Zumrut"));
-        inv.setItem(22, urun(Material.TNT, 1, "§4TNT", "§74 Altin"));
+        inv.setItem(10, urun(Material.WHITE_WOOL, shopCfg.getInt("yun.miktar", 16), "§fYun", "§7" + shopCfg.getInt("yun.fiyat", 4) + " Demir"));
+        inv.setItem(11, urun(Material.END_STONE, shopCfg.getInt("endtasi.miktar", 12), "§eEnd Tasi", "§7" + shopCfg.getInt("endtasi.fiyat", 24) + " Demir"));
+        inv.setItem(12, urun(Material.STONE_SWORD, 1, "§7Tas Kilic", "§7" + shopCfg.getInt("taskilic.fiyat", 10) + " Demir"));
+        inv.setItem(13, urun(Material.IRON_SWORD, 1, "§fDemir Kilic", "§7" + shopCfg.getInt("demirkilic.fiyat", 7) + " Altin"));
+        inv.setItem(14, urun(Material.GOLDEN_APPLE, 1, "§6Altin Elma", "§7" + shopCfg.getInt("altinelma.fiyat", 3) + " Altin"));
+        inv.setItem(15, urun(Material.FIRE_CHARGE, 1, "§cAtes Topu", "§7" + shopCfg.getInt("atestopu.fiyat", 40) + " Demir"));
+        inv.setItem(16, urun(Material.EGG, 1, "§bKopru Yumurtasi", "§7" + shopCfg.getInt("kopruyumurtasi.fiyat", 2) + " Zumrut"));
+        inv.setItem(22, urun(Material.TNT, 1, "§4TNT", "§7" + shopCfg.getInt("tnt.fiyat", 4) + " Altin"));
+        p.openInventory(inv);
+    }
+
+    private void yukseltmeAc(Player p) {
+        Inventory inv = Bukkit.createInventory(null, 27, "§8Takim Yukseltmeleri");
+        inv.setItem(11, urun(Material.IRON_SWORD, 1, "§cKeskinlik I", "§b" + devCfg.getInt("yukseltme.keskinlik-elmas", 4) + " Elmas"));
+        inv.setItem(13, urun(Material.IRON_CHESTPLATE, 1, "§aZirh Korumasi", "§b" + devCfg.getInt("yukseltme.koruma-elmas", 4) + " Elmas"));
+        inv.setItem(15, urun(Material.GOLDEN_PICKAXE, 1, "§eMadenci Acele I", "§b" + devCfg.getInt("yukseltme.acele-elmas", 3) + " Elmas"));
+        p.openInventory(inv);
+    }
+
+    private void takimSeciciAc(Player p, Arena a) {
+        Inventory inv = Bukkit.createInventory(null, 18, "§8Takim Sec");
+        int slot = 0;
+        for (var e : a.takimlar.entrySet()) {
+            Takim t = e.getValue();
+            if (t.dogus != null && slot < 18) {
+                inv.setItem(slot++, urun(t.yun, 1, t.renk + t.isim, "§7Oyuncu: §f" + t.oyuncular.size()));
+            }
+        }
         p.openInventory(inv);
     }
 
@@ -177,11 +208,9 @@ public class BedWarsTR extends JavaPlugin implements CommandExecutor, TabComplet
     private ItemStack urun(Material mat, int m, String ad, String lore) {
         ItemStack i = new ItemStack(mat, m);
         ItemMeta meta = i.getItemMeta();
-        if (meta != null) {
-            meta.setDisplayName(ad);
-            meta.setLore(List.of(lore));
-            i.setItemMeta(meta);
-        }
+        meta.setDisplayName(ad);
+        meta.setLore(List.of(lore));
+        i.setItemMeta(meta);
         return i;
     }
 
@@ -189,332 +218,454 @@ public class BedWarsTR extends JavaPlugin implements CommandExecutor, TabComplet
     public void onClick(InventoryClickEvent e) {
         if (!(e.getWhoClicked() instanceof Player p)) return;
         String b = e.getView().getTitle();
+        Arena a = getOyuncuArenasi(p);
+        String prf = devCfg.getString("prefix", "§8[§cBedWarsTR§8] ");
+
         if (b.equals("§8Final Kill Efektleri")) {
             e.setCancelled(true);
-            if (e.getSlot() == 11) { seciliEfekt.put(p.getUniqueId(), "simsek"); p.sendMessage("§aSimsek secildi!"); p.closeInventory(); }
-            if (e.getSlot() == 13) { seciliEfekt.put(p.getUniqueId(), "kan"); p.sendMessage("§aKan secildi!"); p.closeInventory(); }
-            if (e.getSlot() == 15) { seciliEfekt.put(p.getUniqueId(), "totem"); p.sendMessage("§aTotem secildi!"); p.closeInventory(); }
-        } else if (b.equals("§8BedWars Market")) {
+            if (e.getSlot() == 11) { seciliEfekt.put(p.getUniqueId(), "simsek"); p.sendMessage(prf + "§aSimsek secildi!"); p.closeInventory(); }
+            if (e.getSlot() == 13) { seciliEfekt.put(p.getUniqueId(), "kan"); p.sendMessage(prf + "§aKan secildi!"); p.closeInventory(); }
+            if (e.getSlot() == 15) { seciliEfekt.put(p.getUniqueId(), "totem"); p.sendMessage(prf + "§aTotem secildi!"); p.closeInventory(); }
+        } else if (b.equals("§8Takim Sec") && a != null) {
             e.setCancelled(true);
-            Arena a = getOyuncuArenasi(p);
-            if (a == null) return;
+            if (e.getCurrentItem() == null) return;
+            for (Takim t : a.takimlar.values()) {
+                if (e.getCurrentItem().getType() == t.yun) {
+                    for (Takim eski : a.takimlar.values()) eski.oyuncular.remove(p.getUniqueId());
+                    t.oyuncular.add(p.getUniqueId());
+                    p.sendMessage(prf + "§aSecilen takim: " + t.renk + t.isim);
+                    p.closeInventory();
+                    break;
+                }
+            }
+        } else if (b.equals("§8Takim Yukseltmeleri") && a != null) {
+            e.setCancelled(true);
+            Takim t = a.getOyuncuTakimi(p);
+            if (t == null) return;
+            if (e.getSlot() == 11 && t.keskinlik < 1 && elmasHarca(p, devCfg.getInt("yukseltme.keskinlik-elmas", 4))) {
+                t.keskinlik = 1;
+                a.takimMesaj(t, "§bKeskinlik I acildi!");
+                for (UUID u : t.oyuncular) { Player tp = Bukkit.getPlayer(u); if (tp != null) a.buyuUygula(tp, t); }
+            } else if (e.getSlot() == 13 && t.koruma < 4 && elmasHarca(p, devCfg.getInt("yukseltme.koruma-elmas", 4))) {
+                t.koruma++;
+                a.takimMesaj(t, "§bKoruma " + t.koruma + " acildi!");
+                for (UUID u : t.oyuncular) { Player tp = Bukkit.getPlayer(u); if (tp != null) a.buyuUygula(tp, t); }
+            } else if (e.getSlot() == 15 && t.acele < 2 && elmasHarca(p, devCfg.getInt("yukseltme.acele-elmas", 3))) {
+                t.acele++;
+                a.takimMesaj(t, "§bMadenci Acele " + t.acele + " acildi!");
+                for (UUID u : t.oyuncular) { Player tp = Bukkit.getPlayer(u); if (tp != null) tp.addPotionEffect(new PotionEffect(PotionEffectType.HASTE, 999999, t.acele - 1)); }
+            }
+        } else if (b.equals("§8BedWars Market") && a != null) {
+            e.setCancelled(true);
             Takim t = a.getOyuncuTakimi(p);
             Material yun = (t != null) ? t.yun : Material.WHITE_WOOL;
             switch (e.getSlot()) {
-                case 10 -> al(p, Material.IRON_INGOT, 4, new ItemStack(yun, 16));
-                case 11 -> al(p, Material.IRON_INGOT, 24, new ItemStack(Material.END_STONE, 12));
-                case 12 -> al(p, Material.IRON_INGOT, 10, new ItemStack(Material.STONE_SWORD));
-                case 13 -> al(p, Material.GOLD_INGOT, 7, new ItemStack(Material.IRON_SWORD));
-                case 14 -> al(p, Material.GOLD_INGOT, 3, new ItemStack(Material.GOLDEN_APPLE));
-                case 15 -> al(p, Material.IRON_INGOT, 40, urun(Material.FIRE_CHARGE, 1, "§cAtes Topu", "§7Sag tikla!"));
-                case 16 -> al(p, Material.EMERALD, 2, urun(Material.EGG, 1, "§bKopru Yumurtasi", "§7Firlat!"));
-                case 22 -> al(p, Material.GOLD_INGOT, 4, new ItemStack(Material.TNT));
+                case 10 -> al(p, Material.IRON_INGOT, shopCfg.getInt("yun.fiyat", 4), new ItemStack(yun, shopCfg.getInt("yun.miktar", 16)), t, a);
+                case 11 -> al(p, Material.IRON_INGOT, shopCfg.getInt("endtasi.fiyat", 24), new ItemStack(Material.END_STONE, shopCfg.getInt("endtasi.miktar", 12)), t, a);
+                case 12 -> al(p, Material.IRON_INGOT, shopCfg.getInt("taskilic.fiyat", 10), new ItemStack(Material.STONE_SWORD), t, a);
+                case 13 -> al(p, Material.GOLD_INGOT, shopCfg.getInt("demirkilic.fiyat", 7), new ItemStack(Material.IRON_SWORD), t, a);
+                case 14 -> al(p, Material.GOLD_INGOT, shopCfg.getInt("altinelma.fiyat", 3), new ItemStack(Material.GOLDEN_APPLE), t, a);
+                case 15 -> al(p, Material.IRON_INGOT, shopCfg.getInt("atestopu.fiyat", 40), urun(Material.FIRE_CHARGE, 1, "§cAtes Topu", "§7Sag tikla!"), t, a);
+                case 16 -> al(p, Material.EMERALD, shopCfg.getInt("kopruyumurtasi.fiyat", 2), urun(Material.EGG, 1, "§bKopru Yumurtasi", "§7Firlat!"), t, a);
+                case 22 -> al(p, Material.GOLD_INGOT, shopCfg.getInt("tnt.fiyat", 4), new ItemStack(Material.TNT), t, a);
             }
         }
     }
 
-    private void al(Player p, Material para, int fiyat, ItemStack urun) {
+    private boolean elmasHarca(Player p, int fiyat) {
+        if (p.getInventory().containsAtLeast(new ItemStack(Material.DIAMOND), fiyat)) {
+            p.getInventory().removeItem(new ItemStack(Material.DIAMOND, fiyat));
+            p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1f, 1.5f);
+            return true;
+        }
+        p.sendMessage("§cYetersiz elmas!");
+        return false;
+    }
+
+    private void al(Player p, Material para, int fiyat, ItemStack urun, Takim t, Arena a) {
         if (p.getInventory().containsAtLeast(new ItemStack(para), fiyat)) {
             p.getInventory().removeItem(new ItemStack(para, fiyat));
             p.getInventory().addItem(urun);
+            if (t != null && a != null) a.buyuUygula(p, t);
             p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1.5f);
         } else p.sendMessage("§cYetersiz kaynak!");
     }
-
     @EventHandler
     public void onVillager(PlayerInteractEntityEvent e) {
-        if (e.getRightClicked() instanceof Villager v && v.getCustomName() != null && v.getCustomName().contains("MARKETI")) {
-            e.setCancelled(true);
-            if (getOyuncuArenasi(e.getPlayer()) != null) marketAc(e.getPlayer());
+        if (e.getRightClicked() instanceof Villager v && v.getCustomName() != null) {
+            if (v.getCustomName().contains("MARKETI")) {
+                e.setCancelled(true);
+                marketAc(e.getPlayer());
+            } else if (v.getCustomName().contains("YUKSELTMELERI")) {
+                e.setCancelled(true);
+                yukseltmeAc(e.getPlayer());
+            }
         }
     }
 
     @EventHandler
-    public void onBlockBreak(BlockBreakEvent e) {
+    public void onPlace(BlockPlaceEvent e) {
+        Arena a = getOyuncuArenasi(e.getPlayer());
+        if (a != null && a.oynaniyor) {
+            a.koyulanBloklar.add(e.getBlock().getLocation());
+            if (e.getBlock().getType() == Material.TNT) {
+                e.getBlock().setType(Material.AIR);
+                e.getBlock().getWorld().spawn(e.getBlock().getLocation().add(0.5, 0, 0.5), TNTPrimed.class);
+            }
+        }
+    }
+
+    @EventHandler
+    public void onBreak(BlockBreakEvent e) {
         Player p = e.getPlayer();
         Arena a = getOyuncuArenasi(p);
         if (a == null) return;
+        if (!a.oynaniyor) { e.setCancelled(true); return; }
         Block b = e.getBlock();
         if (b.getBlockData() instanceof Bed) {
-            e.setDropItems(false);
+            e.setCancelled(true);
+            Takim ot = a.getOyuncuTakimi(p);
             for (Takim t : a.takimlar.values()) {
-                if (t.yatak != null && t.yatak.getWorld().equals(b.getWorld()) && t.yatak.distance(b.getLocation()) <= 2.0) {
-                    if (t.oyuncular.contains(p.getUniqueId())) {
-                        e.setCancelled(true);
-                        p.sendMessage("§cKendi yatagini kiramazsin!");
-                        return;
-                    }
-                    if (t.yatakVar) {
-                        t.yatakVar = false;
-                        a.mesajGonder("§c§lYATAK KIRILDI! §e" + t.ad + " §7takiminin yatagi §b" + p.getName() + " §7tarafindan kirildi!");
-                        for (UUID u : t.oyuncular) {
-                            Player tp = Bukkit.getPlayer(u);
-                            if (tp != null) tp.sendTitle("§cYATAK KIRILDI!", "§7Artik yeniden dogamayacaksin!", 10, 40, 10);
-                        }
-                    }
+                if (t.yatak != null && t.yatak.distance(b.getLocation()) <= 2.5) {
+                    if (t == ot) { p.sendMessage("§cKendi yatagini kiramazsin!"); return; }
+                    if (!t.yatakVar) return;
+                    t.yatakVar = false;
+                    b.setType(Material.AIR);
+                    a.mesajGonder("§f§lYATAK KIRILDI! " + t.renk + t.isim + " §7yatagi kirildi!");
+                    a.sesCal(Sound.ENTITY_ENDER_DRAGON_GROWL);
                     return;
                 }
             }
-        } else if (!a.koyulanBloklar.contains(b.getLocation())) {
-            e.setCancelled(true);
-            p.sendMessage("§cSadece oyuncularin koydugu bloklari kirabilirsin!");
-        }
-    }
-
-    @EventHandler
-    public void onBlockPlace(BlockPlaceEvent e) {
-        Arena a = getOyuncuArenasi(e.getPlayer());
-        if (a != null) {
-            if (!a.basladi) {
-                e.setCancelled(true);
-            } else {
-                a.koyulanBloklar.add(e.getBlock().getLocation());
-            }
-        }
+        } else if (!a.koyulanBloklar.contains(b.getLocation())) e.setCancelled(true);
     }
 
     @EventHandler
     public void onDeath(PlayerDeathEvent e) {
-        Player p = e.getEntity();
-        Arena a = getOyuncuArenasi(p);
-        if (a == null || !a.basladi) return;
+        Player olen = e.getEntity();
+        Arena a = getOyuncuArenasi(olen);
+        if (a == null || !a.oynaniyor) return;
+        e.setDeathMessage(null);
         e.getDrops().clear();
-        Takim t = a.getOyuncuTakimi(p);
-        Player katil = p.getKiller();
+        Player katil = olen.getKiller();
+        Takim t = a.getOyuncuTakimi(olen);
+        Bukkit.getScheduler().runTaskLater(this, () -> olen.spigot().respawn(), 1L);
 
-        if (t != null && !t.yatakVar) {
-            if (katil != null) efektOynat(katil, p.getLocation());
-            a.mesajGonder("§e" + p.getName() + " §celendi! (FINAL KILL)");
-            a.oyuncuAyril(p);
+        if (t != null && t.yatakVar) {
+            if (katil != null) a.kills.merge(katil.getUniqueId(), 1, Integer::sum);
+            a.mesajGonder(t.renk + olen.getName() + " §7oldu!");
+            olen.setGameMode(GameMode.SPECTATOR);
+            new BukkitRunnable() {
+                int s = 5;
+                @Override
+                public void run() {
+                    if (!a.oynaniyor || !a.oyuncular.contains(olen.getUniqueId())) { cancel(); return; }
+                    if (s <= 0) {
+                        olen.setGameMode(GameMode.SURVIVAL);
+                        olen.teleport(t.dogus);
+                        a.esyaVer(olen, t);
+                        cancel();
+                        return;
+                    }
+                    olen.sendTitle("§cOLDUN!", "§e" + s + " saniye...", 0, 25, 0);
+                    s--;
+                }
+            }.runTaskTimer(this, 2L, 20L);
+        } else {
+            if (katil != null) {
+                a.finalKills.merge(katil.getUniqueId(), 1, Integer::sum);
+                efektOynat(katil, olen.getLocation());
+            }
+            a.mesajGonder((t != null ? t.renk : "§7") + olen.getName() + " §b§lFINAL KILL!");
+            if (t != null) t.oyuncular.remove(olen.getUniqueId());
+            olen.setGameMode(GameMode.SPECTATOR);
             a.kazananKontrol();
-        } else if (t != null && t.dogus != null) {
-            Bukkit.getScheduler().runTaskLater(this, () -> {
-                p.spigot().respawn();
-                p.teleport(t.dogus);
-                t.zirhVer(p);
-            }, 2L);
         }
     }
 
-    private void efektOynat(Player katil, Location loc) {
-        String ef = seciliEfekt.getOrDefault(katil.getUniqueId(), "simsek");
+    @EventHandler
+    public void onInteract(PlayerInteractEvent e) {
+        Player p = e.getPlayer();
+        Arena a = getOyuncuArenasi(p);
+        if (a != null && !a.oynaniyor && e.getItem() != null && e.getAction().name().contains("RIGHT")) {
+            if (e.getItem().getType() == Material.WHITE_WOOL) { e.setCancelled(true); takimSeciciAc(p, a); return; }
+            if (e.getItem().getType() == Material.RED_BED) { e.setCancelled(true); a.oyuncuAyril(p); return; }
+        }
+        if (e.getItem() != null && e.getItem().getType() == Material.FIRE_CHARGE && e.getAction().name().contains("RIGHT")) {
+            e.setCancelled(true);
+            e.getItem().setAmount(e.getItem().getAmount() - 1);
+            Fireball fb = p.launchProjectile(Fireball.class);
+            fb.setVelocity(p.getLocation().getDirection().multiply(1.5));
+        }
+    }
+
+    @EventHandler
+    public void onEgg(PlayerEggThrowEvent e) {
+        Arena a = getOyuncuArenasi(e.getPlayer());
+        if (a == null || !a.oynaniyor) return;
+        e.setHatching(false);
+        Takim t = a.getOyuncuTakimi(e.getPlayer());
+        Material yun = (t != null) ? t.yun : Material.WHITE_WOOL;
+        Location loc = e.getEgg().getLocation();
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -1; z <= 1; z++) {
+                Block b = loc.clone().add(x, -1, z).getBlock();
+                if (b.getType() == Material.AIR) { b.setType(yun); a.koyulanBloklar.add(b.getLocation()); }
+            }
+        }
+    }
+
+    private void efektOynat(Player k, Location loc) {
+        String ef = seciliEfekt.getOrDefault(k.getUniqueId(), "simsek");
         if (ef.equals("simsek")) loc.getWorld().strikeLightningEffect(loc);
-        else if (ef.equals("kan")) loc.getWorld().spawnParticle(Particle.BLOCK, loc.add(0, 1, 0), 30, 0.3, 0.5, 0.3, Material.REDSTONE_BLOCK.createBlockData());
-        else if (ef.equals("totem")) loc.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, loc.add(0, 1, 0), 40, 0.5, 0.5, 0.5, 0.2);
+        else if (ef.equals("kan")) loc.getWorld().spawnParticle(Particle.CRIMSON_SPORE, loc.add(0, 1, 0), 80, 0.5, 0.5, 0.5, 0.1);
+        else if (ef.equals("totem")) loc.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, loc.add(0, 1, 0), 80, 0.5, 0.5, 0.5, 0.3);
     }
 
-    private Arena getOyuncuArenasi(Player p) {
-        for (Arena a : arenalar.values()) {
-            if (a.oyuncular.contains(p.getUniqueId())) return a;
-        }
-        return null;
-    }
-
-    private void jeneratorDongusu() {
+    private void jeneratorVeTabloDongusu() {
         new BukkitRunnable() {
-            int sayac = 0;
+            int t = 0;
             @Override
             public void run() {
-                sayac++;
+                t++;
+                int hDemir = devCfg.getInt("jenerator-hiz.demir", 2);
+                int hAltin = devCfg.getInt("jenerator-hiz.altin", 6);
+                int hElmas = devCfg.getInt("jenerator-hiz.elmas", 25);
+                int hZumrut = devCfg.getInt("jenerator-hiz.zumrut", 45);
+
                 for (Arena a : arenalar.values()) {
-                    if (!a.basladi) continue;
+                    if (!a.oynaniyor) continue;
                     for (Jenerator j : a.jeneratorler) {
-                        if (j.konum == null || j.konum.getWorld() == null) continue;
-                        if (j.tur.equals("demir") && sayac % 2 == 0) j.konum.getWorld().dropItemNaturally(j.konum, new ItemStack(Material.IRON_INGOT));
-                        else if (j.tur.equals("altin") && sayac % 6 == 0) j.konum.getWorld().dropItemNaturally(j.konum, new ItemStack(Material.GOLD_INGOT));
-                        else if (j.tur.equals("elmas") && sayac % 25 == 0) j.konum.getWorld().dropItemNaturally(j.konum, new ItemStack(Material.DIAMOND));
-                        else if (j.tur.equals("zumrut") && sayac % 45 == 0) j.konum.getWorld().dropItemNaturally(j.konum, new ItemStack(Material.EMERALD));
+                        if (j.tip.equals("demir") && t % hDemir == 0) j.konum.getWorld().dropItem(j.konum, new ItemStack(Material.IRON_INGOT));
+                        if (j.tip.equals("altin") && t % hAltin == 0) j.konum.getWorld().dropItem(j.konum, new ItemStack(Material.GOLD_INGOT));
+                        if (j.tip.equals("elmas") && t % hElmas == 0) j.konum.getWorld().dropItem(j.konum, new ItemStack(Material.DIAMOND));
+                        if (j.tip.equals("zumrut") && t % hZumrut == 0) j.konum.getWorld().dropItem(j.konum, new ItemStack(Material.EMERALD));
                     }
+                    a.tabloGuncelle();
                 }
             }
         }.runTaskTimer(this, 20L, 20L);
     }
+    public Arena getOyuncuArenasi(Player p) {
+        for (Arena a : arenalar.values()) if (a.oyuncular.contains(p.getUniqueId())) return a;
+        return null;
+    }
+
     private void arenalariKaydet() {
-        FileConfiguration cfg = getConfig();
-        cfg.set("arenalar", null);
+        FileConfiguration c = getConfig();
+        c.set("arenalar", null);
         for (Arena a : arenalar.values()) {
-            String yol = "arenalar." + a.ad;
-            if (a.beklemeLobisi != null) cfg.set(yol + ".lobi", a.beklemeLobisi);
-            for (Takim t : a.takimlar.values()) {
-                if (t.dogus != null) cfg.set(yol + ".takimlar." + t.ad.toLowerCase() + ".dogus", t.dogus);
-                if (t.yatak != null) cfg.set(yol + ".takimlar." + t.ad.toLowerCase() + ".yatak", t.yatak);
+            String p = "arenalar." + a.ad;
+            c.set(p + ".lobi", a.beklemeLobisi);
+            for (var e : a.takimlar.entrySet()) {
+                c.set(p + ".takimlar." + e.getKey() + ".dogus", e.getValue().dogus);
+                c.set(p + ".takimlar." + e.getKey() + ".yatak", e.getValue().yatak);
             }
             for (int i = 0; i < a.jeneratorler.size(); i++) {
-                Jenerator j = a.jeneratorler.get(i);
-                cfg.set(yol + ".jeneratorler." + i + ".tur", j.tur);
-                cfg.set(yol + ".jeneratorler." + i + ".konum", j.konum);
+                c.set(p + ".jeneratorler." + i + ".tip", a.jeneratorler.get(i).tip);
+                c.set(p + ".jeneratorler." + i + ".konum", a.jeneratorler.get(i).konum);
             }
         }
         saveConfig();
     }
 
     private void arenalariYukle() {
-        FileConfiguration cfg = getConfig();
-        ConfigurationSection sec = cfg.getConfigurationSection("arenalar");
-        if (sec == null) return;
-        for (String ad : sec.getKeys(false)) {
+        FileConfiguration c = getConfig();
+        if (!c.contains("arenalar")) return;
+        for (String ad : c.getConfigurationSection("arenalar").getKeys(false)) {
             Arena a = new Arena(ad);
-            String yol = "arenalar." + ad;
-            a.beklemeLobisi = cfg.getLocation(yol + ".lobi");
-            for (Takim t : a.takimlar.values()) {
-                t.dogus = cfg.getLocation(yol + ".takimlar." + t.ad.toLowerCase() + ".dogus");
-                t.yatak = cfg.getLocation(yol + ".takimlar." + t.ad.toLowerCase() + ".yatak");
+            String p = "arenalar." + ad;
+            a.beklemeLobisi = c.getLocation(p + ".lobi");
+            if (c.contains(p + ".takimlar")) {
+                for (String tk : c.getConfigurationSection(p + ".takimlar").getKeys(false)) {
+                    Takim t = a.takimlar.get(tk);
+                    if (t != null) { t.dogus = c.getLocation(p + ".takimlar." + tk + ".dogus"); t.yatak = c.getLocation(p + ".takimlar." + tk + ".yatak"); }
+                }
             }
-            ConfigurationSection jenSec = cfg.getConfigurationSection(yol + ".jeneratorler");
-            if (jenSec != null) {
-                for (String k : jenSec.getKeys(false)) {
-                    String tur = cfg.getString(yol + ".jeneratorler." + k + ".tur", "demir");
-                    Location konum = cfg.getLocation(yol + ".jeneratorler." + k + ".konum");
-                    if (konum != null) a.jeneratorler.add(new Jenerator(tur, konum));
+            if (c.contains(p + ".jeneratorler")) {
+                for (String jk : c.getConfigurationSection(p + ".jeneratorler").getKeys(false)) {
+                    a.jeneratorler.add(new Jenerator(c.getString(p + ".jeneratorler." + jk + ".tip"), c.getLocation(p + ".jeneratorler." + jk + ".konum")));
                 }
             }
             arenalar.put(ad.toLowerCase(), a);
         }
     }
 
-    public static class Arena {
-        String ad;
-        Location beklemeLobisi;
-        boolean basladi = false;
-        List<UUID> oyuncular = new ArrayList<>();
-        Map<String, Takim> takimlar = new LinkedHashMap<>();
-        List<Jenerator> jeneratorler = new ArrayList<>();
-        Set<Location> koyulanBloklar = new HashSet<>();
+    class Arena {
+        String ad; Location beklemeLobisi; boolean oynaniyor = false;
+        List<UUID> oyuncular = new ArrayList<>(); Map<String, Takim> takimlar = new LinkedHashMap<>();
+        List<Jenerator> jeneratorler = new ArrayList<>(); Set<Location> koyulanBloklar = new HashSet<>();
+        Map<UUID, Integer> kills = new HashMap<>(), finalKills = new HashMap<>();
 
-        public Arena(String ad) {
+        Arena(String ad) {
             this.ad = ad;
-            takimlar.put("kirmizi", new Takim("Kirmizi", Color.RED, Material.RED_WOOL));
-            takimlar.put("mavi", new Takim("Mavi", Color.BLUE, Material.BLUE_WOOL));
-            takimlar.put("yesil", new Takim("Yesil", Color.GREEN, Material.LIME_WOOL));
-            takimlar.put("sari", new Takim("Sari", Color.YELLOW, Material.YELLOW_WOOL));
-            takimlar.put("turuncu", new Takim("Turuncu", Color.ORANGE, Material.ORANGE_WOOL));
-            takimlar.put("mor", new Takim("Mor", Color.PURPLE, Material.PURPLE_WOOL));
-            takimlar.put("pembe", new Takim("Pembe", Color.FUCHSIA, Material.PINK_WOOL));
-            takimlar.put("turkuaz", new Takim("Turkuaz", Color.AQUA, Material.CYAN_WOOL));
-            takimlar.put("beyaz", new Takim("Beyaz", Color.WHITE, Material.WHITE_WOOL));
-            takimlar.put("siyah", new Takim("Siyah", Color.BLACK, Material.BLACK_WOOL));
-            takimlar.put("gri", new Takim("Gri", Color.GRAY, Material.GRAY_WOOL));
-            takimlar.put("kahverengi", new Takim("Kahverengi", Color.fromRGB(139, 69, 19), Material.BROWN_WOOL));
+            takimlar.put("kirmizi", new Takim("Kirmizi", ChatColor.RED, Material.RED_WOOL, Color.RED));
+            takimlar.put("mavi", new Takim("Mavi", ChatColor.BLUE, Material.BLUE_WOOL, Color.BLUE));
+            takimlar.put("yesil", new Takim("Yesil", ChatColor.GREEN, Material.GREEN_WOOL, Color.GREEN));
+            takimlar.put("sari", new Takim("Sari", ChatColor.YELLOW, Material.YELLOW_WOOL, Color.YELLOW));
+            takimlar.put("beyaz", new Takim("Beyaz", ChatColor.WHITE, Material.WHITE_WOOL, Color.WHITE));
+            takimlar.put("gri", new Takim("Gri", ChatColor.GRAY, Material.GRAY_WOOL, Color.GRAY));
+            takimlar.put("pembe", new Takim("Pembe", ChatColor.LIGHT_PURPLE, Material.PINK_WOOL, Color.FUCHSIA));
+            takimlar.put("turkuaz", new Takim("Turkuaz", ChatColor.AQUA, Material.CYAN_WOOL, Color.AQUA));
+            takimlar.put("turuncu", new Takim("Turuncu", ChatColor.GOLD, Material.ORANGE_WOOL, Color.ORANGE));
+            takimlar.put("mor", new Takim("Mor", ChatColor.DARK_PURPLE, Material.PURPLE_WOOL, Color.PURPLE));
+            takimlar.put("siyah", new Takim("Siyah", ChatColor.DARK_GRAY, Material.BLACK_WOOL, Color.BLACK));
+            takimlar.put("acikmavi", new Takim("Acik Mavi", ChatColor.AQUA, Material.LIGHT_BLUE_WOOL, Color.TEAL));
         }
 
-        public void oyuncuKatil(Player p) {
-            if (basladi || oyuncular.contains(p.getUniqueId())) return;
+        void oyuncuKatil(Player p) {
+            if (oynaniyor || beklemeLobisi == null) { p.sendMessage("§cArena uygun degil!"); return; }
             oyuncular.add(p.getUniqueId());
-            if (beklemeLobisi != null) p.teleport(beklemeLobisi);
+            p.teleport(beklemeLobisi);
+            p.setGameMode(GameMode.ADVENTURE);
             p.getInventory().clear();
-            mesajGonder("§a" + p.getName() + " §7oyuna katildi! (" + oyuncular.size() + ")");
+            p.getInventory().setItem(0, urun(Material.WHITE_WOOL, 1, "§aTakim Sec §7(Sag Tik)", "§7Takimini sec"));
+            p.getInventory().setItem(8, urun(Material.RED_BED, 1, "§cAyril §7(Sag Tik)", "§7Lobiden cik"));
+            mesajGonder("§e" + p.getName() + " §akatildi! (" + oyuncular.size() + "/12)");
+            if (oyuncular.size() >= 2) oyunuBaslat();
         }
 
-        public void oyuncuAyril(Player p) {
+        void oyuncuAyril(Player p) {
             oyuncular.remove(p.getUniqueId());
             for (Takim t : takimlar.values()) t.oyuncular.remove(p.getUniqueId());
             p.getInventory().clear();
             p.setGameMode(GameMode.SURVIVAL);
+            p.setScoreboard(Bukkit.getScoreboardManager().getNewScoreboard());
+            for (PotionEffect pe : p.getActivePotionEffects()) p.removePotionEffect(pe.getType());
+            if (oynaniyor) kazananKontrol();
         }
-
-        public void oyunuBaslat() {
-            if (basladi) return;
-            basladi = true;
-            List<Takim> aktifTakimlar = new ArrayList<>();
-            for (Takim t : takimlar.values()) {
-                if (t.dogus != null) {
-                    t.yatakVar = true;
-                    aktifTakimlar.add(t);
-                }
-            }
-            if (aktifTakimlar.isEmpty()) return;
-            int idx = 0;
+        void oyunuBaslat() {
+            oynaniyor = true;
+            kills.clear(); finalKills.clear();
+            List<Takim> hazir = new ArrayList<>();
+            for (Takim t : takimlar.values()) if (t.dogus != null) hazir.add(t);
+            if (hazir.isEmpty()) return;
+            int i = 0;
             for (UUID u : oyuncular) {
                 Player p = Bukkit.getPlayer(u);
                 if (p == null) continue;
-                Takim t = aktifTakimlar.get(idx % aktifTakimlar.size());
-                t.oyuncular.add(u);
+                Takim t = getOyuncuTakimi(p);
+                if (t == null) {
+                    t = hazir.get(i % hazir.size());
+                    t.oyuncular.add(u);
+                }
+                t.yatakVar = true;
                 p.teleport(t.dogus);
-                t.zirhVer(p);
-                idx++;
+                p.setGameMode(GameMode.SURVIVAL);
+                esyaVer(p, t);
+                p.sendTitle("§a§lBASLADI!", "§eTakimin: " + t.renk + t.isim, 10, 40, 10);
+                i++;
             }
-            mesajGonder("§a§lOYUN BASLADI!");
         }
 
-        public Takim getOyuncuTakimi(Player p) {
-            for (Takim t : takimlar.values()) {
-                if (t.oyuncular.contains(p.getUniqueId())) return t;
+        void esyaVer(Player p, Takim t) {
+            p.getInventory().clear();
+            p.getInventory().addItem(new ItemStack(Material.WOODEN_SWORD));
+            p.getInventory().setHelmet(zirh(Material.LEATHER_HELMET, t.deriRenk));
+            p.getInventory().setChestplate(zirh(Material.LEATHER_CHESTPLATE, t.deriRenk));
+            p.getInventory().setLeggings(zirh(Material.LEATHER_LEGGINGS, t.deriRenk));
+            p.getInventory().setBoots(zirh(Material.LEATHER_BOOTS, t.deriRenk));
+            buyuUygula(p, t);
+            if (t.acele > 0) p.addPotionEffect(new PotionEffect(PotionEffectType.HASTE, 999999, t.acele - 1));
+        }
+
+        void buyuUygula(Player p, Takim t) {
+            if (t.keskinlik > 0) {
+                for (ItemStack it : p.getInventory().getContents()) {
+                    if (it != null && it.getType().name().endsWith("_SWORD")) it.addUnsafeEnchantment(Enchantment.SHARPNESS, t.keskinlik);
+                }
             }
+            if (t.koruma > 0) {
+                for (ItemStack ar : p.getInventory().getArmorContents()) {
+                    if (ar != null) ar.addUnsafeEnchantment(Enchantment.PROTECTION, t.koruma);
+                }
+            }
+        }
+
+        void tabloGuncelle() {
+            String baslik = devCfg.getString("scoreboard-baslik", "§e§lBEDWARS TR");
+            for (UUID u : oyuncular) {
+                Player p = Bukkit.getPlayer(u);
+                if (p == null) continue;
+                Scoreboard sb = Bukkit.getScoreboardManager().getNewScoreboard();
+                Objective obj = sb.registerNewObjective("bw", Criteria.DUMMY, baslik);
+                obj.setDisplaySlot(DisplaySlot.SIDEBAR);
+                int skor = 15;
+                obj.getScore("§7Arena: §f" + ad).setScore(skor--);
+                obj.getScore(" ").setScore(skor--);
+                for (Takim t : takimlar.values()) {
+                    if (t.dogus == null || skor <= 3) continue;
+                    String durum = t.yatakVar ? "§a✔" : (!t.oyuncular.isEmpty() ? "§e" + t.oyuncular.size() : "§c✘");
+                    obj.getScore(t.renk + t.isim + "§7: " + durum).setScore(skor--);
+                }
+                obj.getScore("  ").setScore(skor--);
+                obj.getScore("§fKill: §a" + kills.getOrDefault(u, 0)).setScore(skor--);
+                obj.getScore("§fFinal Kill: §b" + finalKills.getOrDefault(u, 0)).setScore(skor--);
+                p.setScoreboard(sb);
+            }
+        }
+
+        ItemStack zirh(Material mat, Color c) {
+            ItemStack i = new ItemStack(mat);
+            LeatherArmorMeta m = (LeatherArmorMeta) i.getItemMeta();
+            m.setColor(c);
+            i.setItemMeta(m);
+            return i;
+        }
+
+        void kazananKontrol() {
+            List<Takim> kalan = new ArrayList<>();
+            for (Takim t : takimlar.values()) if (!t.oyuncular.isEmpty()) kalan.add(t);
+            if (kalan.size() <= 1) {
+                if (kalan.size() == 1) mesajGonder("§6§lKAZANAN: " + kalan.get(0).renk + kalan.get(0).isim);
+                oynaniyor = false;
+                haritayiSifirla();
+                for (UUID u : new ArrayList<>(oyuncular)) {
+                    Player p = Bukkit.getPlayer(u);
+                    if (p != null) {
+                        p.getInventory().clear();
+                        p.setGameMode(GameMode.SURVIVAL);
+                        p.setScoreboard(Bukkit.getScoreboardManager().getNewScoreboard());
+                        for (PotionEffect pe : p.getActivePotionEffects()) p.removePotionEffect(pe.getType());
+                    }
+                }
+                oyuncular.clear();
+                for (Takim t : takimlar.values()) { t.oyuncular.clear(); t.yatakVar = true; t.keskinlik = 0; t.koruma = 0; t.acele = 0; }
+            }
+        }
+
+        void haritayiSifirla() {
+            for (Location loc : koyulanBloklar) loc.getBlock().setType(Material.AIR);
+            koyulanBloklar.clear();
+        }
+
+        Takim getOyuncuTakimi(Player p) {
+            for (Takim t : takimlar.values()) if (t.oyuncular.contains(p.getUniqueId())) return t;
             return null;
         }
 
-        public void mesajGonder(String msg) {
-            for (UUID u : oyuncular) {
-                Player p = Bukkit.getPlayer(u);
-                if (p != null) p.sendMessage(msg);
-            }
+        void takimMesaj(Takim t, String m) {
+            for (UUID u : t.oyuncular) { Player p = Bukkit.getPlayer(u); if (p != null) p.sendMessage("§8[§bTakim§8] " + m); }
         }
 
-        public void kazananKontrol() {
-            List<Takim> kalan = new ArrayList<>();
-            for (Takim t : takimlar.values()) {
-                if (!t.oyuncular.isEmpty()) kalan.add(t);
-            }
-            if (kalan.size() <= 1) {
-                if (kalan.size() == 1) mesajGonder("§6§lKAZANAN TAKIM: " + kalan.get(0).ad.toUpperCase());
-                haritayiSifirla();
-            }
+        void mesajGonder(String m) {
+            String prf = devCfg.getString("prefix", "§8[§cBedWarsTR§8] ");
+            for (UUID u : oyuncular) { Player p = Bukkit.getPlayer(u); if (p != null) p.sendMessage(prf + m); }
         }
 
-        public void haritayiSifirla() {
-            basladi = false;
-            for (Location loc : koyulanBloklar) loc.getBlock().setType(Material.AIR);
-            koyulanBloklar.clear();
-            for (UUID u : new ArrayList<>(oyuncular)) {
-                Player p = Bukkit.getPlayer(u);
-                if (p != null) oyuncuAyril(p);
-            }
-            oyuncular.clear();
+        void sesCal(Sound s) {
+            for (UUID u : oyuncular) { Player p = Bukkit.getPlayer(u); if (p != null) p.playSound(p.getLocation(), s, 1f, 1f); }
         }
     }
 
-    public static class Takim {
-        String ad;
-        Color renk;
-        Material yun;
-        Location dogus;
-        Location yatak;
-        boolean yatakVar = true;
+    static class Takim {
+        String isim; ChatColor renk; Material yun; Color deriRenk; Location dogus, yatak;
+        boolean yatakVar = true; int keskinlik = 0, koruma = 0, acele = 0;
         List<UUID> oyuncular = new ArrayList<>();
-
-        public Takim(String ad, Color renk, Material yun) {
-            this.ad = ad;
-            this.renk = renk;
-            this.yun = yun;
-        }
-
-        public void zirhVer(Player p) {
-            p.getInventory().clear();
-            p.getInventory().setHelmet(renkliZirh(Material.LEATHER_HELMET));
-            p.getInventory().setChestplate(renkliZirh(Material.LEATHER_CHESTPLATE));
-            p.getInventory().setLeggings(renkliZirh(Material.LEATHER_LEGGINGS));
-            p.getInventory().setBoots(renkliZirh(Material.LEATHER_BOOTS));
-            p.getInventory().addItem(new ItemStack(Material.WOODEN_SWORD));
-        }
-
-        private ItemStack renkliZirh(Material mat) {
-            ItemStack item = new ItemStack(mat);
-            LeatherArmorMeta meta = (LeatherArmorMeta) item.getItemMeta();
-            if (meta != null) {
-                meta.setColor(renk);
-                item.setItemMeta(meta);
-            }
-            return item;
-        }
+        Takim(String isim, ChatColor renk, Material yun, Color deriRenk) { this.isim = isim; this.renk = renk; this.yun = yun; this.deriRenk = deriRenk; }
     }
 
-    public static class Jenerator {
-        String tur;
-        Location konum;
-
-        public Jenerator(String tur, Location konum) {
-            this.tur = tur;
-            this.konum = konum;
-        }
+    static class Jenerator {
+        String tip; Location konum;
+        Jenerator(String tip, Location konum) { this.tip = tip; this.konum = konum; }
     }
 }
