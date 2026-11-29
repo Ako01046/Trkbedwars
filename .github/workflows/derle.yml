@@ -18,9 +18,10 @@ jobs:
       - name: JAR Olustur
         run: |
           mkdir -p build/classes target
-          U="https://papermc.io"
-          V=$(curl -sL "$U/maven-metadata.xml" | grep -oPm1 "(?<=<value>)[^<]+")
-          curl -fSL "$U/paper-api-$V.jar" -o paper-api.jar
+          B="https://papermc.io"
+          VER=$(curl -sL "$B/maven-metadata.xml" | grep -oPm1 "(?<=<latest>)[^<]+")
+          VAL=$(curl -sL "$B/$VER/maven-metadata.xml" | grep -oPm1 "(?<=<value>)[^<]+")
+          curl -fSL "$B/$VER/paper-api-$VAL.jar" -o paper-api.jar
           javac -cp paper-api.jar -d build/classes src/main/java/tr/bedwars/BedWarsTR.java
           cp -r src/main/resources/* build/classes/
           jar cf target/BedWarsTR-1.1.jar -C build/classes .
